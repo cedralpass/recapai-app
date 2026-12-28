@@ -134,6 +134,20 @@ session diff UI — all code is on `main` and pushed.
 
 ---
 
+## How to work here
+
+- Format: .venv/bin/python -m pre_commit run --files <the files you changed> (the same as the commit hook)
+- Lint: .venv/bin/ruff check .
+- Test: .venv/bin/pytest tests/ -v (needs Redis running, and the AI_API_* and AI_OPEN_AI_MODEL variables from aiapi/.env)
+- Ship: commit on main and push. A push to main deploys to production, so ask Geoff before every push
+- After merge: watch the "Build and Deploy to Render" action, then check the Render logs of both services
+- Docs to keep true: CLAUDE.md, BUGS.md, docs/, tech_design/
+- Ask first: paid AI calls (`pytest -m eval`, live classification), new dependencies, anything that writes to the live database
+- Review lessons: docs/review-lessons.md
+- Persona: someone keeping a personal reading list, on a laptop and a phone
+
+---
+
 ## Commit Checklist
 
 Before committing, run these in order:
