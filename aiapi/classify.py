@@ -187,14 +187,9 @@ def classify_url():
 
 
 def extract_from_request(key):
-    value = None
-    current_app.logger.debug("classify: request form keys: " + str(request.form.keys()))
     value = request.form.get(key)
     if value is None:
-        current_app.logger.error(
-            "error: must supply url and secret for url for classification.  Supply a ref_key for refeference to an object."
-        )
-        current_app.logger.debug("extract_from_request: value to missing for %s with value", key)
+        current_app.logger.warning("extract_from_request: missing form field %s", key)
     return value
 
 
