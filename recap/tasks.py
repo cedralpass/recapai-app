@@ -7,7 +7,7 @@ from flask_mail import Mail, Message
 from rq import get_current_job
 
 from recap import create_app, db
-from recap.aiapi_helper import AiApiHelper
+from recap.aiapi_helper import AiApiHelper, AiServiceRefusedError
 from recap.article_text import build_article_text
 from recap.auth.email import send_password_reset_email
 from recap.config import Config
@@ -137,6 +137,8 @@ def classify_url(url, user_id, article_id=None):
         db.session.add(article)
         db.session.commit()
         app.logger.debug("article saved")
+    except AiServiceRefusedError:
+        raise  # fail the job, so it doesn't look like a success in the worker logs
     except Exception as e:
         app.logger.debug("Error in Classification Service: %s", e)
     return classify_result

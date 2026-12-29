@@ -39,6 +39,7 @@ In the Render dashboard, filter logs for:
 - `recap.tasks.classify_url` — shows job start / success / failure
 - `WORKER_MONITOR:` — shows worker start / restart events
 - `Error` or `Traceback` — look for OpenAI timeout or connection errors
+- `AI service refused` — Recap's `AI_API_SECRET_KEY` doesn't match the AI service's. Set the same value on both Render services. Classification, digest and category jobs fail while this lasts, and search returns nothing. Afterwards, reclassify the affected articles (step 5)
 
 ### Step 4 — Check AI API reachability
 ```bash

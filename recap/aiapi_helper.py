@@ -149,6 +149,21 @@ def fetch_article_content(url, max_chars=CONTENT_STORE_MAX_CHARS, timeout=18):
     return text
 
 
+class AiServiceRefusedError(Exception):
+    """The AI service answered 401: it doesn't accept the key Recap sends."""
+
+
+def _raise_if_refused(response, path):
+    """Log and raise on a 401. Retrying won't help: someone has to fix the key."""
+    if response.status_code == 401:
+        message = (
+            f"AI service refused {path} (401): Recap's AI_API_SECRET_KEY doesn't match the AI service's. "
+            "Set the same value on both services."
+        )
+        current_app.logger.error(message)
+        raise AiServiceRefusedError(message)
+
+
 class AiApiHelper:
     @staticmethod
     def ClassifyUrl(url, reference, categories=None, content=None):
@@ -156,6 +171,8 @@ class AiApiHelper:
 
         When a crawl succeeds, the extracted text is returned under "fetched_content" so the caller
         can store it; site_down / site_blocked flag a failed crawl.
+
+        Raises AiServiceRefusedError if the AI service rejects our key.
         """
         current_app.logger.debug(
             "AiApiHelper: calling service to classify for url: %s and reference %s", url, reference
@@ -190,9 +207,12 @@ class AiApiHelper:
             current_app.logger.debug("AiApiHelper: sending %d categories to classify", len(categories))
         try:
             r = httpx.post(ai_url, data=request_data, timeout=90)
+            _raise_if_refused(r, "/classify_url")
             current_app.logger.debug("AiApiHelper: recieved results as %s", r)
             results_json = r.json()
             current_app.logger.debug("AiApiHelper: recieved results as %s", results_json)
+        except AiServiceRefusedError:
+            raise
         except httpx.HTTPError as http_err:
             current_app.logger.error(f"HTTP error occurred: {http_err}")
         except httpx.RequestError as req_err:
@@ -215,14 +235,22 @@ class AiApiHelper:
 
     @staticmethod
     def EmbedText(text: str):
+        """The embedding for `text`, or None if it couldn't be made.
+
+        Never raises, even when the AI service rejects our key: search should show no results rather
+        than an error page, and a classified article should still be saved. The refusal is logged.
+        """
         current_app.logger.debug("AiApiHelper: embedding text of length %d", len(text))
         env = Env()
         env.read_env()
         ai_url = env("RECAP_AI_API_URL") + "/embed"
         try:
             r = httpx.post(ai_url, data={"text": text, "secret": Config.AI_API_SECRET_KEY}, timeout=30)
+            _raise_if_refused(r, "/embed")
             result = r.json()
             return result.get("embedding")
+        except AiServiceRefusedError:
+            pass  # already logged
         except httpx.HTTPError as http_err:
             current_app.logger.error(f"HTTP error occurred: {http_err}")
         except httpx.RequestError as req_err:
@@ -237,6 +265,7 @@ class AiApiHelper:
 
     @staticmethod
     def PerformTask(context, prompt, format, ref_key):
+        """Run a prompt. Raises AiServiceRefusedError if the AI service rejects our key."""
         current_app.logger.debug(
             "AiApiHelper: calling service to perform task for context: %s, prompt: %s, format: %s, ref_key: %s",
             context,
@@ -258,8 +287,11 @@ class AiApiHelper:
         }
         try:
             r = httpx.post(ai_url, data=request_data, timeout=180)
+            _raise_if_refused(r, "/process_task")
             results_json = r.json()
             current_app.logger.debug("AiApiHelper: recieved results as %s", results_json)
+        except AiServiceRefusedError:
+            raise
         except httpx.HTTPError as http_err:
             current_app.logger.error(f"HTTP error occurred: {http_err}")
         except httpx.RequestError as req_err:
