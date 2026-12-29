@@ -66,6 +66,16 @@ In the Render dashboard, filter logs for `WORKER_MONITOR:` to see worker start/r
 
 ---
 
+## Job Ownership
+
+Job IDs are not secret, so every page that takes one checks whose job it is. Use the helpers in `recap/jobs.py`:
+
+- `enqueue_for_user(user_id, task, ...)` queues a job and records its owner in `job.meta["user_id"]`. Use it for every job done for a user. System jobs (the AI API ping, the digest coordinator) have no owner.
+- `get_user_job(user_id, job_id, task=None)` returns the job, or `None` if it is missing, someone else's, or has no owner. Answer `None` with a 404.
+- `suggestions_key(kind, user_id, job_id)` is the Redis key for category suggestions, so only their owner can load them.
+
+---
+
 ## Job Types
 
 | Task function | Queue | Trigger | What it does |

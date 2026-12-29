@@ -3,7 +3,7 @@
 ## Web digest job poll never reports "finished"
 
 **Status:** Fixed
-**Fixed in:** `recap/queries.py` (`job_status_value`), used by `routes.digest_job_status` and the API
+**Fixed in:** `recap/jobs.py` (`job_status_value`), used by `routes.digest_job_status` and the API
 
 ### Description
 

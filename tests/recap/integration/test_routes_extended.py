@@ -1,6 +1,7 @@
 """Integration tests for recap/routes.py — index, show, add_article, delete, reclassify."""
 
 import pytest
+from rq.job import JobStatus
 
 from recap import db
 from recap.models import Article, User
@@ -263,21 +264,18 @@ class TestJobRoute:
 @pytest.mark.integration
 @pytest.mark.recap
 class TestJobShowRoute:
-    def test_job_show_returns_status_json(self, authenticated_client, recap_app, mocker):
-        """GET /job/<id>/show returns job id, status, and description as JSON."""
+    def test_job_show_returns_only_status_and_progress(self, authenticated_client, recap_app, test_user, mocker):
+        """GET /job/<id>/show returns the owner's job status and progress, and nothing else."""
         mock_job = mocker.MagicMock()
         mock_job.id = "show-job-id"
-        mock_job.get_status.return_value = "finished"
+        mock_job.get_status.return_value = JobStatus.FINISHED
         mock_job.description = "example task"
-        mock_job.meta = {}
+        mock_job.meta = {"user_id": test_user.id, "progress": "1 of 2"}
         mocker.patch.object(recap_app.task_queue, "fetch_job", return_value=mock_job)
 
         response = authenticated_client.get("/job/show-job-id/show")
         assert response.status_code == 200
-        data = response.get_json()
-        assert data["id"] == "show-job-id"
-        assert data["status"] == "finished"
-        assert data["description"] == "example task"
+        assert response.get_json() == {"status": "finished", "progress": "1 of 2"}
 
     def test_job_show_requires_login(self, recap_client):
         """Unauthenticated GET redirects to login."""
@@ -297,7 +295,7 @@ class TestIndexFormDuplicates:
         from recap import db
         from recap.models import Article
 
-        mock_launch = mocker.patch("recap.routes.launch_task")
+        mock_launch = mocker.patch("recap.routes.enqueue_for_user")
         mock_launch.return_value.id = "00000000-0000-0000-0000-000000000000"
         url = "https://medium.com/blogflyer/some-post-3f1ab92cc301"
 

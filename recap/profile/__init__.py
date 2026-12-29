@@ -7,6 +7,7 @@ from flask_login import current_user, login_required
 from recap import db, maybe_ping_aiapi
 from recap.aiapi_helper import AiApiHelper
 from recap.config import Config
+from recap.jobs import enqueue_for_user, suggestions_key
 from recap.models import Article, User
 from recap.profile.forms import EditProfileForm
 from recap.taxonomy_helpers import build_rich_organize_context, build_split_context
@@ -47,7 +48,8 @@ def edit_profile():
 @bp.route("/organize_taxonomy", methods=["GET"])
 @login_required
 def organize_taxonomy():
-    job = current_app.task_queue.enqueue(
+    job = enqueue_for_user(
+        current_user.id,
         "recap.tasks.organize_taxonomy_task",
         current_user.id,
         job_timeout=300,
@@ -66,7 +68,7 @@ def organize_taxonomy():
 @login_required
 def organize_taxonomy_result(job_id):
     redis = current_app.redis
-    data = redis.get(f"taxonomy:organize:{job_id}")
+    data = redis.get(suggestions_key("organize", current_user.id, job_id))
     if not data:
         flash("Result expired or not found. Please try again.")
         return redirect(url_for("profile.user", username=current_user.username))
@@ -212,7 +214,8 @@ def apply_taxonomy():
 @login_required
 def suggest_splits(username):
     threshold = request.args.get("threshold", 12, type=int)
-    job = current_app.task_queue.enqueue(
+    job = enqueue_for_user(
+        current_user.id,
         "recap.tasks.suggest_splits_task",
         current_user.id,
         threshold,
@@ -232,7 +235,7 @@ def suggest_splits(username):
 @login_required
 def suggest_splits_result(job_id):
     redis = current_app.redis
-    data = redis.get(f"taxonomy:splits:{job_id}")
+    data = redis.get(suggestions_key("splits", current_user.id, job_id))
     if not data:
         flash("Result expired or not found. Please try again.")
         return redirect(url_for("profile.user", username=current_user.username))
@@ -363,7 +366,8 @@ def trigger_weekly_digest(username):
         from flask import abort
 
         abort(403)
-    job = current_app.task_queue.enqueue(
+    job = enqueue_for_user(
+        current_user.id,
         "recap.tasks.weekly_digest_task",
         current_user.id,
         False,  # send_email_flag — False for manual/debug runs
@@ -384,7 +388,8 @@ def trigger_weekly_digest_send(username):
         from flask import abort
 
         abort(403)
-    job = current_app.task_queue.enqueue(
+    job = enqueue_for_user(
+        current_user.id,
         "recap.tasks.weekly_digest_task",
         current_user.id,
         True,  # send_email_flag — True: sends the real email
@@ -482,7 +487,8 @@ def reclassify_articles_post():
         article = db.session.get(Article, article_id)
         if not article or article.user_id != current_user.id:
             continue
-        current_app.task_queue.enqueue(
+        enqueue_for_user(
+            current_user.id,
             "recap.tasks.classify_url",
             article.url_path,
             current_user.id,
