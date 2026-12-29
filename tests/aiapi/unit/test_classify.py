@@ -113,7 +113,7 @@ class TestClassify:
             "/classify_url",
             data={
                 "url": "https://betterstack.com/community/guides/logging/how-to-start-logging-with-flask/",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "2",
             },
         )
@@ -213,7 +213,7 @@ class TestClassify:
             "/classify_url",
             data={
                 "url": "https://example.com/mcp-render",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "3",
                 "content": "This article explains Model Context Protocol (MCP) and how to use it with Render.",
             },
@@ -248,7 +248,12 @@ class TestClassifySkipFetchAndTitleHint:
         self._mock_completion(mock_openai)
         response = aiapi_client.post(
             "/classify_url",
-            data={"url": "https://medium.com/x/some-post", "secret": "test-token", "ref_key": "1", "skip_fetch": "1"},
+            data={
+                "url": "https://medium.com/x/some-post",
+                "secret": "test-secret-key",
+                "ref_key": "1",
+                "skip_fetch": "1",
+            },
         )
         assert response.status_code == 200
         mock_fetch.assert_not_called()
@@ -259,7 +264,7 @@ class TestClassifySkipFetchAndTitleHint:
         self._mock_completion(mock_openai)
         aiapi_client.post(
             "/classify_url",
-            data={"url": "https://example.com/some-post", "secret": "test-token", "ref_key": "1"},
+            data={"url": "https://example.com/some-post", "secret": "test-secret-key", "ref_key": "1"},
         )
         mock_fetch.assert_called_once()
 
@@ -270,7 +275,7 @@ class TestClassifySkipFetchAndTitleHint:
             "/classify_url",
             data={
                 "url": "https://medium.com/blogflyer/12-claude-code-techniques-3f1ab92cc301",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "1",
                 "skip_fetch": "1",
                 "title_hint": "12 claude code techniques",

@@ -1,28 +1,15 @@
-import functools
-
 from flask import Blueprint, current_app, jsonify, request
 from openai import OpenAI
 
-from aiapi.config import AIAPIConfig
+from aiapi.auth import secret_required
 
 bp = Blueprint("embeddings", __name__)
 
 EMBEDDING_MODEL = "text-embedding-3-small"
 
 
-def login_required(view):
-    @functools.wraps(view)
-    def wrapped_view(**kwargs):
-        secret = request.form.get("secret")
-        if secret is None:
-            return jsonify("Not Authorized"), 401
-        return view(**kwargs)
-
-    return wrapped_view
-
-
 @bp.route("/embed", methods=["POST"])
-@login_required
+@secret_required
 def embed():
     text = request.form.get("text", "").strip()
     if not text:

@@ -77,4 +77,5 @@ def configure_loggging():
 def configure_app(env, app):
     app.config["AI_API_OPENAI"] = AIAPIConfig.AI_API_OPENAI  # OpenAI API Key
     app.config["AI_API_LogLevel"] = AIAPIConfig.AI_API_LogLevel  # Set Log Level (DEBUG, INFO, WARNING, ERROR, CRITICAL)
+    app.config["AI_API_SECRET_KEY"] = AIAPIConfig.AI_API_SECRET_KEY  # what callers must send (see aiapi/auth.py)
     app.config["SECRET_KEY"] = AIAPIConfig.AI_API_SECRET_KEY  # set the key to secure Flask App

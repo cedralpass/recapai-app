@@ -1,4 +1,3 @@
-import functools
 import ipaddress
 import json
 import re
@@ -9,6 +8,7 @@ from flask import Blueprint, current_app, flash, g, jsonify, logging, redirect, 
 from openai import OpenAI
 from werkzeug.exceptions import abort
 
+from aiapi.auth import secret_required
 from aiapi.config import AIAPIConfig
 
 try:
@@ -68,6 +68,16 @@ def _is_safe_url(url: str) -> bool:
     return True
 
 
+class _UnsafeUrlError(Exception):
+    """A request, or a redirect it led to, points at an address we must not fetch."""
+
+
+def _refuse_unsafe_request(request):
+    """httpx request hook: runs before every request, including each redirect."""
+    if not _is_safe_url(str(request.url)):
+        raise _UnsafeUrlError(f"blocked by SSRF filter: {request.url}")
+
+
 def fetch_article_content(url, max_chars=12000, timeout=18):
     """
     Fetch a URL and extract main article text. Returns plain text truncated to max_chars, or None on failure.
@@ -80,16 +90,14 @@ def fetch_article_content(url, max_chars=12000, timeout=18):
                 "content fetch skipped. Rebuild image with libxml2-dev/libxslt-dev on Alpine."
             )
         return None
-    if not _is_safe_url(url):
-        current_app.logger.warning("classify: URL blocked by SSRF filter: %s", url)
-        return None
     try:
-        response = httpx.get(
-            url,
+        with httpx.Client(
             timeout=timeout,
             follow_redirects=True,
             headers={"User-Agent": "Recap/1.0 (article bookmarking service)"},
-        )
+            event_hooks={"request": [_refuse_unsafe_request]},
+        ) as client:
+            response = client.get(url)
         response.raise_for_status()
         doc = Document(response.text)
         summary_html = doc.summary()
@@ -103,24 +111,16 @@ def fetch_article_content(url, max_chars=12000, timeout=18):
         if len(text) > max_chars:
             text = text[:max_chars]
         return text
+    except _UnsafeUrlError as e:
+        current_app.logger.warning("classify: fetch of %s refused: %s", url, e)
+        return None
     except Exception as e:
         current_app.logger.debug("fetch_article_content failed for %s: %s", url, e)
         return None
 
 
-def login_required(view):
-    @functools.wraps(view)
-    def wrapped_view(**kwargs):
-        key = extract_from_request("secret")
-        if key is None:
-            return jsonify("Not Authorized"), 401
-        return view(**kwargs)
-
-    return wrapped_view
-
-
 @bp.route("/classify_url", methods=("GET", "POST"))
-@login_required
+@secret_required
 def classify_url():
     url = None
     ref_key = None

@@ -54,7 +54,7 @@ def test_a_task_without_prompt_history_logs_no_warning(mock_openai, aiapi_app, a
 
     response = aiapi_app.test_client().post(
         "/process_task",
-        data={"context": "c", "prompt": "p", "format": "f", "secret": "s", "ref_key": "1"},
+        data={"context": "c", "prompt": "p", "format": "f", "secret": "test-secret-key", "ref_key": "1"},
     )
 
     assert response.status_code == 200

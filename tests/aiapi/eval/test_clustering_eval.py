@@ -38,7 +38,7 @@ def _process_task(client, context, prompt, format_str):
             "context": context,
             "prompt": prompt,
             "format": format_str,
-            "secret": "eval",
+            "secret": "test-secret-key",
             "ref_key": "eval-test",
         },
     )

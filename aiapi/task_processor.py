@@ -1,29 +1,17 @@
-import functools
 import json
 
 from flask import Blueprint, current_app, flash, g, jsonify, logging, redirect, render_template, request, url_for
 from openai import OpenAI
 from werkzeug.exceptions import abort
 
+from aiapi.auth import secret_required
 from aiapi.config import AIAPIConfig
 
 bp = Blueprint("task_processor", __name__)
 
 
-def login_required(view):
-    @functools.wraps(view)
-    def wrapped_view(**kwargs):
-        key = extract_from_request("secret")
-        if key is None:
-            return jsonify("Not Authorized"), 401
-
-        return view(**kwargs)
-
-    return wrapped_view
-
-
 @bp.route("/process_task", methods=(["POST"]))
-@login_required
+@secret_required
 def process_task():
     ref_key = None
     context = extract_from_request("context")

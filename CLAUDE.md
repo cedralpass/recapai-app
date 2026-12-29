@@ -283,6 +283,7 @@ recap/              ← Main Flask app (web UI)
   static/css/       ← Tailwind output.css (rebuilt by tailwind server)
 
 aiapi/              ← Separate AI API Flask app
+  auth.py           ← secret_required: every AI path refuses callers that don't send AI_API_SECRET_KEY
   task_processor.py ← build_prompt(), OpenAI call (temp=0.3, max_tokens=4096, timeout=180s)
   agents/           ← LangGraph agents
     synthesis/      ← Weekly digest agent
