@@ -19,6 +19,7 @@ class Config:
     MAIL_DEFUALT_FROM = env.str("MAIL_DEFUALT_FROM")
     TASK_SERVER_NAME = env.str("TASK_SERVER_NAME")
     RECAP_AI_API_URL = env.str("RECAP_AI_API_URL")  # config for calling classification service
+    AI_API_SECRET_KEY = env.str("AI_API_SECRET_KEY")  # sent with every AI service call; must match the service's own
 
     # configure postgres variables
     POSTGRES_USER = env.str("RECAP_POSTGRES_USER")

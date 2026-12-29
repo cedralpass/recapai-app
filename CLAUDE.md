@@ -69,6 +69,7 @@ If the preview browser shows a `host.docker.internal` DB error, the `recap` serv
 ```
 RECAP_POSTGRES_HOST=localhost
 RECAP_AI_API_URL=http://localhost:8082/
+AI_API_SECRET_KEY=<same value as in aiapi/.env>
 ```
 
 **Never change these values for Docker.** Pass overrides via `-e` at runtime instead.
