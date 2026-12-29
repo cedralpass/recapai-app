@@ -5,6 +5,8 @@ import httpx
 from environs import Env
 from flask import current_app
 
+from recap.config import Config
+
 # Optional: used for article text extraction (Step 3)
 try:
     from lxml import html as lxml_html
@@ -172,7 +174,7 @@ class AiApiHelper:
                 fetched_content = content
         site_down = content is False  # connection error / timeout / 5xx
         site_blocked = content is SITE_BLOCKED  # 403 bot-blocked
-        request_data = {"url": url, "ref_key": reference, "secret": "abc123"}
+        request_data = {"url": url, "ref_key": reference, "secret": Config.AI_API_SECRET_KEY}
         if content:  # only truthy strings (real text) reach here; sentinels are falsy
             request_data["content"] = content[:CLASSIFY_MAX_CHARS]
             request_data["skip_fetch"] = "1"  # aiapi already has the text — no need to fetch
@@ -218,7 +220,7 @@ class AiApiHelper:
         env.read_env()
         ai_url = env("RECAP_AI_API_URL") + "/embed"
         try:
-            r = httpx.post(ai_url, data={"text": text, "secret": "abc123"}, timeout=30)
+            r = httpx.post(ai_url, data={"text": text, "secret": Config.AI_API_SECRET_KEY}, timeout=30)
             result = r.json()
             return result.get("embedding")
         except httpx.HTTPError as http_err:
@@ -247,7 +249,13 @@ class AiApiHelper:
         results_json = {}
         ai_url = env("RECAP_AI_API_URL") + "/process_task"
         current_app.logger.debug("AiApiHelper: calling post to %s", ai_url)
-        request_data = {"context": context, "prompt": prompt, "format": format, "secret": "abc123", "ref_key": ref_key}
+        request_data = {
+            "context": context,
+            "prompt": prompt,
+            "format": format,
+            "secret": Config.AI_API_SECRET_KEY,
+            "ref_key": ref_key,
+        }
         try:
             r = httpx.post(ai_url, data=request_data, timeout=180)
             results_json = r.json()

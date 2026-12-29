@@ -53,6 +53,7 @@ Or use Claude Code's `preview_start` with the names defined in `.claude/launch.j
 ```
 RECAP_POSTGRES_HOST=localhost
 RECAP_AI_API_URL=http://localhost:8082/
+AI_API_SECRET_KEY=<same value as in aiapi/.env>
 ```
 
 **Never change these values for Docker** — pass overrides via `-e` at runtime instead.

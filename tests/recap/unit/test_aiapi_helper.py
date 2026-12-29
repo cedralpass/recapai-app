@@ -744,3 +744,31 @@ class TestClassifyUrlStoredContent:
             result = AiApiHelper.ClassifyUrl("https://example.com/post", "ref")
 
         assert result["fetched_content"] == "Crawled article text."
+
+
+@pytest.mark.unit
+@pytest.mark.recap
+class TestSendsConfiguredSecret:
+    """Every AI service call carries AI_API_SECRET_KEY, not a value written in the code."""
+
+    @pytest.mark.parametrize(
+        "call",
+        [
+            lambda helper: helper.ClassifyUrl("https://example.com/a", 1, content="Article text."),
+            lambda helper: helper.EmbedText("some text"),
+            lambda helper: helper.PerformTask("context", "prompt", "format", 1),
+        ],
+        ids=["classify_url", "embed", "process_task"],
+    )
+    @patch("recap.aiapi_helper.httpx.post")
+    def test_secret_comes_from_config(self, mock_post, call, recap_app, monkeypatch):
+        from recap.aiapi_helper import AiApiHelper
+        from recap.config import Config
+
+        monkeypatch.setattr(Config, "AI_API_SECRET_KEY", "key-from-config")
+        mock_post.return_value.json.return_value = {}
+
+        with recap_app.app_context():
+            call(AiApiHelper)
+
+        assert mock_post.call_args[1]["data"]["secret"] == "key-from-config"
