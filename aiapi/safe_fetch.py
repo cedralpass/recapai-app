@@ -28,23 +28,24 @@ class UnsafeUrlError(Exception):
 
 
 class PublicOnlyTransport(httpx.BaseTransport):
-    """Sends https requests to public addresses only (SSRF guard).
+    """Sends requests to public addresses only (SSRF guard), and only over the given schemes.
 
     httpx calls this for the first request and for every redirect. It connects to the exact address
     it checked: letting httpx look the name up again would give an attacker's DNS server the chance
     to answer with a private address the second time.
     """
 
-    def __init__(self):
+    def __init__(self, schemes=("https",)):
+        self._schemes = schemes
         # No kept-alive connections: they are matched by address, so two sites sharing one address
         # would share a connection that was set up for the first site's name.
         self._transport = httpx.HTTPTransport(limits=httpx.Limits(max_keepalive_connections=0))
 
     def handle_request(self, request):
         hostname = request.url.raw_host.decode("ascii")
-        addresses = public_addresses(hostname) if request.url.scheme == "https" else []
+        addresses = public_addresses(hostname) if request.url.scheme in self._schemes else []
         if not addresses:
-            raise UnsafeUrlError(f"blocked by SSRF filter: {request.url}")
+            raise UnsafeUrlError(f"not a public {' or '.join(self._schemes)} address: {request.url}")
         for address in addresses:
             pinned = httpx.Request(
                 request.method,
@@ -61,3 +62,17 @@ class PublicOnlyTransport(httpx.BaseTransport):
 
     def close(self):
         self._transport.close()
+
+
+def fetch_public(url, timeout, schemes=("https",)):
+    """GET a user-supplied link, following redirects. Use this for every link a user gives us.
+
+    Raises UnsafeUrlError if the link, or a redirect, isn't at a public address we can look up.
+    """
+    with httpx.Client(
+        timeout=timeout,
+        follow_redirects=True,
+        headers={"User-Agent": "Recap/1.0 (article bookmarking service)"},
+        transport=PublicOnlyTransport(schemes),
+    ) as client:
+        return client.get(url)

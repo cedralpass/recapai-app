@@ -13,13 +13,13 @@ class TestFetchArticleContent:
     @patch("recap.aiapi_helper._HAS_READABILITY", True)
     @patch("recap.aiapi_helper.lxml_html")
     @patch("recap.aiapi_helper.Document")
-    @patch("recap.aiapi_helper.httpx")
-    def test_returns_extracted_text_when_fetch_succeeds(self, mock_httpx, mock_document, mock_lxml_html, recap_app):
+    @patch("recap.aiapi_helper.fetch_public")
+    def test_returns_extracted_text_when_fetch_succeeds(self, mock_fetch, mock_document, mock_lxml_html, recap_app):
         """When GET and readability succeed, return extracted text (truncated to max_chars)."""
         mock_response = MagicMock()
         mock_response.text = "<html/>"
         mock_response.raise_for_status = MagicMock()
-        mock_httpx.get.return_value = mock_response
+        mock_fetch.return_value = mock_response
 
         mock_doc_instance = MagicMock()
         mock_doc_instance.summary.return_value = "<p>Hello world. " + "x" * 20000 + "</p>"
@@ -46,7 +46,7 @@ class TestFetchArticleContent:
         """
         import httpx
 
-        with patch("recap.aiapi_helper.httpx.get", side_effect=httpx.RequestError("connection failed")):
+        with patch("recap.aiapi_helper.fetch_public", side_effect=httpx.RequestError("connection failed")):
             with recap_app.app_context():
                 from recap.aiapi_helper import fetch_article_content
 
@@ -63,7 +63,7 @@ class TestFetchArticleContent:
         import httpx
 
         with patch(
-            "recap.aiapi_helper.httpx.get",
+            "recap.aiapi_helper.fetch_public",
             side_effect=httpx.ConnectError("[Errno 8] nodename nor servname provided, or not known"),
         ):
             with recap_app.app_context():
@@ -78,7 +78,7 @@ class TestFetchArticleContent:
         """TimeoutException returns False (site treated as unreachable)."""
         import httpx
 
-        with patch("recap.aiapi_helper.httpx.get", side_effect=httpx.TimeoutException("timed out")):
+        with patch("recap.aiapi_helper.fetch_public", side_effect=httpx.TimeoutException("timed out")):
             with recap_app.app_context():
                 from recap.aiapi_helper import fetch_article_content
 
@@ -96,7 +96,7 @@ class TestFetchArticleContent:
         resp = httpx.Response(404, request=req)
         mock_response.raise_for_status.side_effect = httpx.HTTPStatusError("Not Found", request=req, response=resp)
 
-        with patch("recap.aiapi_helper.httpx.get", return_value=mock_response):
+        with patch("recap.aiapi_helper.fetch_public", return_value=mock_response):
             with recap_app.app_context():
                 from recap.aiapi_helper import fetch_article_content
 
@@ -121,7 +121,7 @@ class TestFetchArticleContent:
         resp = httpx.Response(403, request=req)
         mock_response.raise_for_status.side_effect = httpx.HTTPStatusError("Forbidden", request=req, response=resp)
 
-        with patch("recap.aiapi_helper.httpx.get", return_value=mock_response):
+        with patch("recap.aiapi_helper.fetch_public", return_value=mock_response):
             with recap_app.app_context():
                 from recap.aiapi_helper import SITE_BLOCKED, fetch_article_content
 
@@ -144,13 +144,13 @@ class TestFetchArticleContent:
             "Forbidden", request=req, response=blocked_resp
         )
 
-        with patch("recap.aiapi_helper.httpx.get", return_value=mock_blocked):
+        with patch("recap.aiapi_helper.fetch_public", return_value=mock_blocked):
             with recap_app.app_context():
                 from recap.aiapi_helper import SITE_BLOCKED, fetch_article_content
 
                 blocked_result = fetch_article_content("https://example.com")
 
-        with patch("recap.aiapi_helper.httpx.get", side_effect=httpx.ConnectError("DNS fail")):
+        with patch("recap.aiapi_helper.fetch_public", side_effect=httpx.ConnectError("DNS fail")):
             with recap_app.app_context():
                 from recap.aiapi_helper import fetch_article_content
 
@@ -163,13 +163,13 @@ class TestFetchArticleContent:
     @patch("recap.aiapi_helper._HAS_READABILITY", True)
     @patch("recap.aiapi_helper.lxml_html")
     @patch("recap.aiapi_helper.Document")
-    @patch("recap.aiapi_helper.httpx")
-    def test_returns_none_when_extraction_empty(self, mock_httpx, mock_document, mock_lxml_html, recap_app):
+    @patch("recap.aiapi_helper.fetch_public")
+    def test_returns_none_when_extraction_empty(self, mock_fetch, mock_document, mock_lxml_html, recap_app):
         """When readability returns empty summary, return None."""
         mock_response = MagicMock()
         mock_response.text = "<html></html>"
         mock_response.raise_for_status = MagicMock()
-        mock_httpx.get.return_value = mock_response
+        mock_fetch.return_value = mock_response
 
         mock_doc_instance = MagicMock()
         mock_doc_instance.summary.return_value = "   \n  "
@@ -365,15 +365,15 @@ class TestFetchArticleContentEdgeCases:
     @patch("recap.aiapi_helper._HAS_READABILITY", True)
     @patch("recap.aiapi_helper.lxml_html")
     @patch("recap.aiapi_helper.Document")
-    @patch("recap.aiapi_helper.httpx")
+    @patch("recap.aiapi_helper.fetch_public")
     def test_returns_none_when_text_empty_after_whitespace_strip(
-        self, mock_httpx, mock_document, mock_lxml_html, recap_app
+        self, mock_fetch, mock_document, mock_lxml_html, recap_app
     ):
         """Returns None when extracted text is only whitespace (empty after strip)."""
         mock_response = MagicMock()
         mock_response.text = "<html/>"
         mock_response.raise_for_status = MagicMock()
-        mock_httpx.get.return_value = mock_response
+        mock_fetch.return_value = mock_response
 
         mock_doc_instance = MagicMock()
         mock_doc_instance.summary.return_value = "<p>   </p>"

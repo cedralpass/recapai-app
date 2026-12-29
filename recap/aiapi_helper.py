@@ -5,6 +5,7 @@ import httpx
 from environs import Env
 from flask import current_app
 
+from aiapi.safe_fetch import UnsafeUrlError, fetch_public
 from recap.config import Config
 
 # Optional: used for article text extraction (Step 3)
@@ -116,20 +117,19 @@ def fetch_article_content(url, max_chars=CONTENT_STORE_MAX_CHARS, timeout=18):
     Returns:
       str   — extracted text (success)
       None  — fetch succeeded but text could not be extracted
-      False — site is unreachable (connection error, timeout, 5xx)
+      False — site is unreachable (connection error, timeout, 5xx), or not at a public address
       SITE_BLOCKED — site returned 403 (bot/access blocked)
     """
     if not _HAS_READABILITY:
         current_app.logger.debug("fetch_article_content: readability not available, skipping fetch")
         return None
     try:
-        response = httpx.get(
-            url,
-            timeout=timeout,
-            follow_redirects=True,
-            headers={"User-Agent": "Recap/1.0 (article bookmarking service)"},
-        )
+        response = fetch_public(url, timeout=timeout, schemes=("http", "https"))
         response.raise_for_status()
+    except UnsafeUrlError as e:
+        # Same answer as a site that is down, so saving a link can't be used to map our network.
+        current_app.logger.warning("fetch_article_content: fetch of %s refused: %s", url, e)
+        return False
     except (httpx.ConnectError, httpx.TimeoutException, httpx.RemoteProtocolError) as e:
         current_app.logger.debug("fetch_article_content: connection error for %s: %s", url, e)
         return False  # Site is unreachable
