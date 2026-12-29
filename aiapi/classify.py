@@ -1,8 +1,5 @@
-import ipaddress
 import json
 import re
-import socket
-import urllib.parse
 
 from flask import Blueprint, current_app, flash, g, jsonify, logging, redirect, render_template, request, url_for
 from openai import OpenAI
@@ -10,6 +7,7 @@ from werkzeug.exceptions import abort
 
 from aiapi.auth import secret_required
 from aiapi.config import AIAPIConfig
+from aiapi.safe_fetch import PublicOnlyTransport, UnsafeUrlError
 
 try:
     import httpx
@@ -24,58 +22,6 @@ except ImportError:
     _HAS_READABILITY = False
 
 bp = Blueprint("classify", __name__)
-
-
-def _is_safe_url(url: str) -> bool:
-    """
-    Guard against SSRF: only allow https URLs that resolve to public IPs.
-    Blocks loopback, RFC-1918 private ranges, link-local (169.254/16 — cloud metadata),
-    multicast, and reserved addresses.
-    """
-    try:
-        parsed = urllib.parse.urlparse(url)
-    except Exception:
-        return False
-
-    if parsed.scheme != "https":
-        return False
-
-    hostname = parsed.hostname
-    if not hostname:
-        return False
-
-    try:
-        results = socket.getaddrinfo(hostname, None)
-    except socket.gaierror:
-        return False
-
-    for _family, _type, _proto, _canonname, sockaddr in results:
-        ip_str = sockaddr[0]
-        try:
-            ip = ipaddress.ip_address(ip_str)
-        except ValueError:
-            return False
-        if (
-            ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_multicast
-            or ip.is_reserved
-            or ip.is_unspecified
-        ):
-            return False
-
-    return True
-
-
-class _UnsafeUrlError(Exception):
-    """A request, or a redirect it led to, points at an address we must not fetch."""
-
-
-def _refuse_unsafe_request(request):
-    """httpx request hook: runs before every request, including each redirect."""
-    if not _is_safe_url(str(request.url)):
-        raise _UnsafeUrlError(f"blocked by SSRF filter: {request.url}")
 
 
 def fetch_article_content(url, max_chars=12000, timeout=18):
@@ -95,7 +41,7 @@ def fetch_article_content(url, max_chars=12000, timeout=18):
             timeout=timeout,
             follow_redirects=True,
             headers={"User-Agent": "Recap/1.0 (article bookmarking service)"},
-            event_hooks={"request": [_refuse_unsafe_request]},
+            transport=PublicOnlyTransport(),
         ) as client:
             response = client.get(url)
         response.raise_for_status()
@@ -111,7 +57,7 @@ def fetch_article_content(url, max_chars=12000, timeout=18):
         if len(text) > max_chars:
             text = text[:max_chars]
         return text
-    except _UnsafeUrlError as e:
+    except UnsafeUrlError as e:
         current_app.logger.warning("classify: fetch of %s refused: %s", url, e)
         return None
     except Exception as e:
