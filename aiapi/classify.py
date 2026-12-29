@@ -7,16 +7,14 @@ from werkzeug.exceptions import abort
 
 from aiapi.auth import secret_required
 from aiapi.config import AIAPIConfig
-from aiapi.safe_fetch import PublicOnlyTransport, UnsafeUrlError
+from aiapi.safe_fetch import UnsafeUrlError, fetch_public
 
 try:
-    import httpx
     from lxml import html as lxml_html
     from readability import Document
 
     _HAS_READABILITY = True
 except ImportError:
-    httpx = None
     Document = None
     lxml_html = None
     _HAS_READABILITY = False
@@ -37,13 +35,7 @@ def fetch_article_content(url, max_chars=12000, timeout=18):
             )
         return None
     try:
-        with httpx.Client(
-            timeout=timeout,
-            follow_redirects=True,
-            headers={"User-Agent": "Recap/1.0 (article bookmarking service)"},
-            transport=PublicOnlyTransport(),
-        ) as client:
-            response = client.get(url)
+        response = fetch_public(url, timeout=timeout)
         response.raise_for_status()
         doc = Document(response.text)
         summary_html = doc.summary()

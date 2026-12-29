@@ -61,6 +61,13 @@ def _aiapi_json_response(openai_fixture, ref_key="1"):
     return payload
 
 
+@pytest.fixture(autouse=True)
+def no_dns():
+    """Skip the address lookup, so respx sees the site's own URL. The *safe_fetch.py unit tests cover it."""
+    with patch("aiapi.safe_fetch.public_addresses", lambda hostname: [hostname]):
+        yield
+
+
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------

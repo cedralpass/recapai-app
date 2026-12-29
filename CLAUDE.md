@@ -287,7 +287,7 @@ recap/              ← Main Flask app (web UI)
 
 aiapi/              ← Separate AI API Flask app
   auth.py           ← secret_required: every AI path refuses callers that don't send AI_API_SECRET_KEY
-  safe_fetch.py     ← PublicOnlyTransport: httpx transport that only connects to public addresses (SSRF guard)
+  safe_fetch.py     ← fetch_public: fetches a user's link, public addresses only (SSRF guard). recap uses it too
   task_processor.py ← build_prompt(), OpenAI call (temp=0.3, max_tokens=4096, timeout=180s)
   agents/           ← LangGraph agents
     synthesis/      ← Weekly digest agent
