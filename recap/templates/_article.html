@@ -18,6 +18,10 @@
             return;
         }
         const classificaiton_status = await response.json();
+        if (classificaiton_status["status"] == "failed") {
+            if (intervalID>0) {clearInterval(intervalID)};
+            return;
+        }
         let element = document.getElementById("article_container");
         let new_article_div = document.createElement("div");
         if (classificaiton_status["status"] == "finished") {
