@@ -156,8 +156,8 @@ class TestDigestRegenerateRoute:
 @pytest.mark.integration
 @pytest.mark.recap
 class TestDigestJobStatusRoute:
-    def test_digest_job_status_queued(self, recap_app, seeded_authenticated_client, mocker):
-        mock_job = MagicMock()
+    def test_digest_job_status_queued(self, recap_app, seeded_authenticated_client, seeded_user, mocker):
+        mock_job = MagicMock(meta={"user_id": seeded_user.id}, func_name="recap.tasks.weekly_digest_task")
         mock_job.get_status.return_value = JobStatus.QUEUED  # real enum, as RQ returns
         mocker.patch.object(recap_app.task_queue, "fetch_job", return_value=mock_job)
 
@@ -166,8 +166,10 @@ class TestDigestJobStatusRoute:
         data = response.get_json()
         assert data["status"] == "queued"
 
-    def test_digest_job_status_finished_includes_view_url(self, recap_app, seeded_authenticated_client, mocker):
-        mock_job = MagicMock()
+    def test_digest_job_status_finished_includes_view_url(
+        self, recap_app, seeded_authenticated_client, seeded_user, mocker
+    ):
+        mock_job = MagicMock(meta={"user_id": seeded_user.id}, func_name="recap.tasks.weekly_digest_task")
         mock_job.get_status.return_value = JobStatus.FINISHED
         mocker.patch.object(recap_app.task_queue, "fetch_job", return_value=mock_job)
 

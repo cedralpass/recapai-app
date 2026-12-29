@@ -4,12 +4,14 @@ Keeping them here means the HTML pages and the iOS app see the same articles and
 """
 
 import sqlalchemy as sa
-from flask import current_app
 
 from recap import db
 from recap.aiapi_helper import AiApiHelper
 from recap.config import Config
+from recap.jobs import enqueue_for_user
 from recap.models import Article, DigestRun
+
+DIGEST_TASK = "recap.tasks.weekly_digest_task"
 
 
 def user_article_select(user_id, article_id):
@@ -50,21 +52,6 @@ def semantic_search(user, q, category=None, limit=20):
     return user.search_articles(query_vec, limit=limit, category=category)
 
 
-def job_status_value(job):
-    """RQ job status as a plain string ("queued", "finished", …).
-
-    JobStatus is a str Enum, so str(status) gives "JobStatus.FINISHED"; the pollers compare
-    against the bare value.
-    """
-    status = job.get_status(refresh=True)
-    return getattr(status, "value", status)
-
-
 def enqueue_digest(user_id):
     """Queue an on-demand (not emailed) weekly digest for the user; returns the RQ job."""
-    return current_app.task_queue.enqueue(
-        "recap.tasks.weekly_digest_task",
-        user_id,
-        False,
-        job_timeout=600,
-    )
+    return enqueue_for_user(user_id, DIGEST_TASK, user_id, False, job_timeout=600)

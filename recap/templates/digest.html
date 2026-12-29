@@ -61,7 +61,7 @@
               if (s.status === 'finished') {
                 clearInterval(poll);
                 window.location.reload();
-              } else if (s.status === 'failed') {
+              } else if (s.status === 'failed' || s.status === 'not_found') {
                 clearInterval(poll);
                 btn.disabled = false;
                 btn.textContent = 'Regenerate (failed — try again)';

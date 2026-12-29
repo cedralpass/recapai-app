@@ -232,7 +232,7 @@ function closeSheet() {
                 const bar = document.getElementById('digest-progress-bar');
                 if (bar) bar.style.width = '100%';
                 setTimeout(function () { window.location.href = s.view_url; }, 300);
-              } else if (s.status === 'failed') {
+              } else if (s.status === 'failed' || s.status === 'not_found') {
                 clearInterval(pollInterval);
                 clearInterval(progressInterval);
                 if (card) card.innerHTML = '<div class="text-red-600 text-sm p-1">Generation failed. Please try again.</div>';

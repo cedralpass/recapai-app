@@ -53,7 +53,7 @@ Browser                     Flask (recap)               RQ Worker
 - Calls `build_rich_organize_context(user_id)` (import from `profile`)
 - Calls `AiApiHelper.PerformTask(...)` with the existing organize prompt/format
 - Serialises the full result dict as JSON
-- Stores in Redis: `taxonomy:organize:<job_id>` with a **1-hour TTL**
+- Stores in Redis: `taxonomy:organize:<user_id>:<job_id>` with a **1-hour TTL**
 - Key data to store: `description`, `mappings` (the raw AI response)
 
 **`suggest_splits_task(user_id, threshold=12)`**
@@ -64,7 +64,7 @@ Browser                     Flask (recap)               RQ Worker
   job.meta['progress'] = f"{done} of {total} categories processed"
   job.save_meta()
   ```
-- Stores final result dict as JSON in Redis: `taxonomy:splits:<job_id>` with **1-hour TTL**
+- Stores final result dict as JSON in Redis: `taxonomy:splits:<user_id>:<job_id>` with **1-hour TTL**
 - Key data to store: the `suggestions` dict keyed by category name
 
 Both tasks must push an app context (`app.app_context().push()`) — see existing
@@ -105,7 +105,7 @@ New result route:
 @login_required
 def organize_taxonomy_result(job_id):
     redis = current_app.redis
-    data = redis.get(f'taxonomy:organize:{job_id}')
+    data = redis.get(suggestions_key('organize', current_user.id, job_id))
     if not data:
         flash('Result expired or not found. Please try again.')
         return redirect(url_for('profile.user', username=current_user.username))
@@ -123,7 +123,7 @@ def organize_taxonomy_result(job_id):
 **After:** enqueues `suggest_splits_task`, renders `taxonomy_processing.html`
 with `result_url` pointing to a new `suggest_splits_result` route.
 
-New result route reads from `taxonomy:splits:<job_id>`, runs the existing
+New result route reads from `taxonomy:splits:<user_id>:<job_id>`, runs the existing
 `suggestion_list` / `large_cats` / `split_assignments` assembly logic, and
 renders the existing `suggest_splits.html` template.
 
@@ -151,8 +151,8 @@ async function poll() {
   const data = await res.json();
 
   // Show incremental progress if present
-  if (data.meta && data.meta.progress) {
-    document.getElementById('progress-msg').textContent = data.meta.progress;
+  if (data.progress) {
+    document.getElementById('progress-msg').textContent = data.progress;
   }
 
   if (data.status === 'finished') {
@@ -173,17 +173,9 @@ setTimeout(poll, 3000);  // first check after 3s
 
 ### 4. `recap/routes.py` — minor enhancement to `/job/<id>/show`
 
-The existing endpoint returns `{"id", "status", "description"}`.
-Add `"meta"` to the response so the template can surface progress:
-
-```python
-return {
-    "id": job.id,
-    "status": status,
-    "description": job.description,
-    "meta": job.meta,          # <-- add this line
-}
-```
+Returns only `{"status", "progress"}`, and only for the user's own job. A missing job or someone
+else's gets a 404 with `{"status": "not_found"}`, and the waiting page then shows "Try again".
+See "Job Ownership" in `docs/background_jobs.md`.
 
 ---
 
@@ -191,8 +183,8 @@ return {
 
 | Key | Content | TTL |
 |-----|---------|-----|
-| `taxonomy:organize:<job_id>` | Raw AI JSON (`description` + `mappings`) | 1 hour |
-| `taxonomy:splits:<job_id>` | `suggestions` dict (per-category assignments) | 1 hour |
+| `taxonomy:organize:<user_id>:<job_id>` | Raw AI JSON (`description` + `mappings`) | 1 hour |
+| `taxonomy:splits:<user_id>:<job_id>` | `suggestions` dict (per-category assignments) | 1 hour |
 
 Use `redis.setex(key, 3600, json.dumps(data))`.
 

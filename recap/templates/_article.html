@@ -13,6 +13,10 @@
         }
         let path_for_job_status = `/job/${job_id}/show`;
         const response = await fetch(path_for_job_status);
+        if (response.status === 404) {  // the job is gone, so its status will never change
+            if (intervalID>0) {clearInterval(intervalID)};
+            return;
+        }
         const classificaiton_status = await response.json();
         let element = document.getElementById("article_container");
         let new_article_div = document.createElement("div");

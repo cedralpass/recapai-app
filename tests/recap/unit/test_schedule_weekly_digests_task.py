@@ -38,6 +38,7 @@ class TestScheduleWeeklyDigestsTask:
                 "recap.tasks.weekly_digest_task",
                 user.id,
                 True,
+                meta={"user_id": user.id},
                 job_timeout=1800,
             )
 

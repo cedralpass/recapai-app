@@ -12,12 +12,13 @@ from recap.auth.email import send_password_reset_email
 from recap.auth.forms import RegistrationForm
 from recap.config import Config
 from recap.forms import ArticleForm
+from recap.jobs import enqueue_for_user, get_user_job, job_status_value
 from recap.models import Article, DigestRun, User
 from recap.queries import (
+    DIGEST_TASK,
     count_articles,
     digest_regenerate_state,
     enqueue_digest,
-    job_status_value,
     latest_completed_digest,
     semantic_search,
     user_article_select,
@@ -48,12 +49,11 @@ def index():
         db.session.commit()
         # TODO: Theroy is DB is asleep and task is fired off before its woken up.
         current_app.logger.debug("launching task to classify %s for article.id %s", article.url_path, article.id)
-        job = launch_task(
-            name="recap.tasks.classify_url",
+        job = enqueue_for_user(
+            current_user.id,
+            "recap.tasks.classify_url",
             description="using AI to classify url",
-            url=article.url_path,
-            user_id=current_user.id,
-            article_id=article.id,
+            kwargs={"url": article.url_path, "user_id": current_user.id, "article_id": article.id},
         )
         current_app.logger.debug("task launched to classify %s for article.url_path %s", job.id, article.url_path)
         session["latest_job_id"] = job.id
@@ -126,7 +126,7 @@ def css():
 @bp.route("/job")
 @login_required
 def job():
-    job = launch_task(name="recap.tasks.example", description="example", seconds=5)
+    job = enqueue_for_user(current_user.id, "recap.tasks.example", description="example", kwargs={"seconds": 5})
     return "Job is Executing " + job.id + " its status " + job.get_status(refresh=True)
 
 
@@ -134,10 +134,11 @@ def job():
 @bp.route("/job/<string:id>/show")
 @login_required
 def job_show(id):
-    job = current_app.task_queue.fetch_job(job_id=id)
-    status = job.get_status(refresh=True)
-    response = {"id": job.id, "status": status, "description": job.description, "meta": job.meta}
-    return response
+    """Status and progress of one of the user's own jobs, for the pages that poll it."""
+    job = get_user_job(current_user.id, id)
+    if job is None:
+        return jsonify({"status": "not_found"}), 404
+    return jsonify({"status": job_status_value(job), "progress": job.meta.get("progress")})
 
 
 @bp.route("/add_article", methods=["GET", "POST"])
@@ -149,11 +150,11 @@ def add_article():
         db.session.add(article)
         db.session.commit()
 
-        job = launch_task(
-            name="recap.tasks.classify_url",
+        job = enqueue_for_user(
+            current_user.id,
+            "recap.tasks.classify_url",
             description="using AI to classify url",
-            url=article.url_path,
-            user_id=current_user.id,
+            kwargs={"url": article.url_path, "user_id": current_user.id},
         )
         print(job.id)
 
@@ -249,12 +250,11 @@ def reclassify(id):
     article = db.session.execute(stmt).scalar_one()
     # current_app.logger.info("calling async Classification Service for article %s", article['url_path'])
     # recap.tasks.classify_url(url_path, g.user['id'])
-    job = launch_task(
-        name="recap.tasks.classify_url",
+    job = enqueue_for_user(
+        current_user.id,
+        "recap.tasks.classify_url",
         description="url classification",
-        url=article.url_path,
-        user_id=current_user.id,
-        article_id=article.id,
+        kwargs={"url": article.url_path, "user_id": current_user.id, "article_id": article.id},
     )
     print("Job is Executing " + job.id + " its status " + job.get_status(refresh=True))
     job_url = url_for("routes.job_show", id=job.id)
@@ -309,7 +309,6 @@ def health_workers():
         {
             "name": w.name,
             "state": w.get_state(),
-            "current_job_id": w.get_current_job_id(),
             "queues": w.queue_names(),
         }
         for w in workers
@@ -354,7 +353,6 @@ def health():
         {
             "name": w.name,
             "state": w.get_state(),
-            "current_job_id": w.get_current_job_id(),
         }
         for w in workers
     ]
@@ -424,13 +422,7 @@ def digest_regenerate(digest_id):
 @bp.route("/digest/job/<job_id>")
 @login_required
 def digest_job_status(job_id):
-    job = current_app.task_queue.fetch_job(job_id=job_id)
+    job = get_user_job(current_user.id, job_id, task=DIGEST_TASK)
     if job is None:
         return jsonify({"status": "not_found"}), 404
     return jsonify({"status": job_status_value(job), "view_url": url_for("routes.digest")})
-
-
-# TODO - understand args and kwargs better for dynamic params
-def launch_task(name, description, *args, **kwargs):
-    rq_job = current_app.task_queue.enqueue(name, description=description, args=args, kwargs=kwargs)
-    return rq_job

@@ -11,6 +11,7 @@ from recap.aiapi_helper import AiApiHelper
 from recap.article_text import build_article_text
 from recap.auth.email import send_password_reset_email
 from recap.config import Config
+from recap.jobs import enqueue_for_user, suggestions_key
 from recap.models import URL_ONLY_BLOCKED_PREFIX, URL_ONLY_DOWN_PREFIX, Article, User, url_only_reason
 
 app = create_app()
@@ -233,7 +234,7 @@ def organize_taxonomy_task(user_id):
         raise RuntimeError("AI did not return a usable taxonomy response — mappings key missing")
 
     job = get_current_job()
-    app.redis.setex(f"taxonomy:organize:{job.id}", 3600, json.dumps(json_response))
+    app.redis.setex(suggestions_key("organize", user_id, job.id), 3600, json.dumps(json_response))
 
 
 def suggest_splits_task(user_id, threshold=12):
@@ -254,7 +255,7 @@ def suggest_splits_task(user_id, threshold=12):
     large_categories = [(cat, cnt) for cat, cnt in rows if cat]
 
     if not large_categories:
-        app.redis.setex(f"taxonomy:splits:{job.id}", 3600, json.dumps({}))
+        app.redis.setex(suggestions_key("splits", user_id, job.id), 3600, json.dumps({}))
         return
 
     user = db.session.get(User, user_id)
@@ -312,7 +313,7 @@ def suggest_splits_task(user_id, threshold=12):
         job.meta["progress"] = f"{done + 1} of {total} categories processed"
         job.save_meta()
 
-    app.redis.setex(f"taxonomy:splits:{job.id}", 3600, json.dumps(suggestions))
+    app.redis.setex(suggestions_key("splits", user_id, job.id), 3600, json.dumps(suggestions))
 
 
 def weekly_digest_task(user_id: int, send_email_flag: bool = False):
@@ -432,10 +433,12 @@ def schedule_weekly_digests_task():
 
     app.logger.info("schedule_weekly_digests_task: enqueuing digest for %d users", len(users))
     for user in users:
-        job = app.task_queue.enqueue(
+        job = enqueue_for_user(
+            user.id,
             "recap.tasks.weekly_digest_task",
             user.id,
             True,  # send_email_flag
+            queue=app.task_queue,
             job_timeout=1800,  # 30 min — large accounts with many articles need more time
         )
         app.logger.info(

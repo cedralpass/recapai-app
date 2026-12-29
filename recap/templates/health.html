@@ -54,11 +54,6 @@
           {% else %}bg-yellow-100 text-yellow-700{% endif %}">
           {{ w.state }}
         </span>
-        {% if w.current_job_id %}
-        <span class="text-xs text-gray-400 font-mono truncate max-w-[140px]" title="{{ w.current_job_id }}">
-          {{ w.current_job_id[:12] }}…
-        </span>
-        {% endif %}
       </li>
       {% endfor %}
     </ul>

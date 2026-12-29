@@ -46,6 +46,7 @@ def main():
     import sqlalchemy as sa
 
     from recap import create_app, db
+    from recap.jobs import enqueue_for_user
     from recap.models import Article, User
 
     app = create_app()
@@ -79,7 +80,8 @@ def main():
 
         print(f"Enqueuing with {args.delay}s delay between calls...\n")
         for i, article in enumerate(articles, 1):
-            app.task_queue.enqueue(
+            enqueue_for_user(
+                user.id,
                 "recap.tasks.classify_url",
                 kwargs={"url": article.url_path, "user_id": user.id},
                 description="url classification",

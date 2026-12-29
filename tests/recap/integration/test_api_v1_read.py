@@ -336,14 +336,16 @@ class TestDigest:
         response = recap_client.post("/api/v1/digest/generate", headers=headers)
         assert response.status_code == 202
         assert response.get_json() == {"status": "queued", "job_id": "digest-job-1"}
-        enqueue.assert_called_once_with("recap.tasks.weekly_digest_task", seeded_user.id, False, job_timeout=600)
+        enqueue.assert_called_once_with(
+            "recap.tasks.weekly_digest_task", seeded_user.id, False, meta={"user_id": seeded_user.id}, job_timeout=600
+        )
 
     def _mock_job(self, user_id, func_name="recap.tasks.weekly_digest_task", status="finished"):
         from rq.job import JobStatus
 
         job = MagicMock()
         job.func_name = func_name
-        job.args = (user_id, False)
+        job.meta = {"user_id": user_id}
         job.get_status.return_value = JobStatus(status)
         return job
 

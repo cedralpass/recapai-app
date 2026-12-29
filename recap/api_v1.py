@@ -8,12 +8,13 @@ from flask import Blueprint, current_app, g, jsonify, request
 from recap import db
 from recap.aiapi_helper import extract_article_text
 from recap.config import Config
+from recap.jobs import enqueue_for_user, get_user_job, job_status_value
 from recap.models import Article, User
 from recap.queries import (
+    DIGEST_TASK,
     count_articles,
     digest_regenerate_state,
     enqueue_digest,
-    job_status_value,
     latest_completed_digest,
     semantic_search,
     user_article_select,
@@ -161,7 +162,8 @@ def create_article():
     if not created and not content:
         return jsonify({"status": "exists", **result}), 200
 
-    current_app.task_queue.enqueue(
+    enqueue_for_user(
+        user.id,
         "recap.tasks.classify_url",
         description="using AI to classify url",
         kwargs={"url": article.url_path, "user_id": user.id, "article_id": article.id},
@@ -308,13 +310,7 @@ def digest_job(job_id):
 
     404 {"status": "not_found"} if the job is unknown or was queued for another user.
     """
-    job = current_app.task_queue.fetch_job(job_id)
-    is_users_digest_job = (
-        job is not None
-        and job.func_name == "recap.tasks.weekly_digest_task"
-        and bool(job.args)
-        and job.args[0] == g.api_user.id
-    )
-    if not is_users_digest_job:
+    job = get_user_job(g.api_user.id, job_id, task=DIGEST_TASK)
+    if job is None:
         return jsonify({"status": "not_found"}), 404
     return jsonify({"status": job_status_value(job)})

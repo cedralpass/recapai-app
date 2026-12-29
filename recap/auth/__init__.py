@@ -89,9 +89,3 @@ def reset_password(token):
         flash("Your password has been reset.")
         return redirect(url_for("auth.login"))
     return render_template("auth/reset_password.html", form=form)
-
-
-# TODO - understand args and kwargs better for dynamic params
-def launch_task(name, description, *args, **kwargs):
-    rq_job = current_app.task_queue.enqueue(name, description=description, args=args, kwargs=kwargs)
-    return rq_job
