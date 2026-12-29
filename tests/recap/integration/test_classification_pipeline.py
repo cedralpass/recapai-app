@@ -227,7 +227,7 @@ class TestAiapiClassifyWithRealLogic:
                     data={
                         "url": FLASK_TUTORIAL_URL,
                         "ref_key": "42",
-                        "secret": "abc123",
+                        "secret": "test-secret-key",
                         "content": (
                             "Welcome to the Flask Mega-Tutorial. "
                             "In this first chapter you will learn how to set up a Flask project."

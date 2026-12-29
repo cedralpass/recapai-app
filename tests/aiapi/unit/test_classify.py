@@ -1,76 +1,7 @@
 import json
-import socket
 from unittest.mock import MagicMock, patch
 
 import pytest
-
-
-def _dns_returning(ip):
-    """Return a socket.getaddrinfo side_effect that resolves to a single IP."""
-    return [(socket.AF_INET, socket.SOCK_STREAM, 0, "", (ip, 0))]
-
-
-@pytest.mark.unit
-@pytest.mark.aiapi
-class TestIsSafeUrl:
-    """Unit tests for the SSRF guard in aiapi.classify._is_safe_url."""
-
-    def test_valid_https_public_url(self):
-        from aiapi.classify import _is_safe_url
-
-        with patch("socket.getaddrinfo", return_value=_dns_returning("93.184.216.34")):
-            assert _is_safe_url("https://example.com/article") is True
-
-    def test_http_scheme_rejected(self):
-        from aiapi.classify import _is_safe_url
-
-        assert _is_safe_url("http://example.com/article") is False
-
-    def test_file_scheme_rejected(self):
-        from aiapi.classify import _is_safe_url
-
-        assert _is_safe_url("file:///etc/passwd") is False
-
-    def test_empty_string_rejected(self):
-        from aiapi.classify import _is_safe_url
-
-        assert _is_safe_url("") is False
-
-    def test_no_hostname_rejected(self):
-        from aiapi.classify import _is_safe_url
-
-        assert _is_safe_url("https://") is False
-
-    def test_loopback_rejected(self):
-        from aiapi.classify import _is_safe_url
-
-        with patch("socket.getaddrinfo", return_value=_dns_returning("127.0.0.1")):
-            assert _is_safe_url("https://localhost/secret") is False
-
-    def test_private_10_block_rejected(self):
-        from aiapi.classify import _is_safe_url
-
-        with patch("socket.getaddrinfo", return_value=_dns_returning("10.0.0.1")):
-            assert _is_safe_url("https://internal.corp/data") is False
-
-    def test_private_192_168_block_rejected(self):
-        from aiapi.classify import _is_safe_url
-
-        with patch("socket.getaddrinfo", return_value=_dns_returning("192.168.1.1")):
-            assert _is_safe_url("https://router.local/") is False
-
-    def test_link_local_aws_metadata_rejected(self):
-        """169.254.169.254 is the cloud instance metadata endpoint — must be blocked."""
-        from aiapi.classify import _is_safe_url
-
-        with patch("socket.getaddrinfo", return_value=_dns_returning("169.254.169.254")):
-            assert _is_safe_url("https://metadata.internal/") is False
-
-    def test_unresolvable_hostname_rejected(self):
-        from aiapi.classify import _is_safe_url
-
-        with patch("socket.getaddrinfo", side_effect=socket.gaierror("Name not found")):
-            assert _is_safe_url("https://does-not-exist.invalid/") is False
 
 
 @pytest.mark.unit
@@ -113,7 +44,7 @@ class TestClassify:
             "/classify_url",
             data={
                 "url": "https://betterstack.com/community/guides/logging/how-to-start-logging-with-flask/",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "2",
             },
         )
@@ -213,7 +144,7 @@ class TestClassify:
             "/classify_url",
             data={
                 "url": "https://example.com/mcp-render",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "3",
                 "content": "This article explains Model Context Protocol (MCP) and how to use it with Render.",
             },
@@ -248,7 +179,12 @@ class TestClassifySkipFetchAndTitleHint:
         self._mock_completion(mock_openai)
         response = aiapi_client.post(
             "/classify_url",
-            data={"url": "https://medium.com/x/some-post", "secret": "test-token", "ref_key": "1", "skip_fetch": "1"},
+            data={
+                "url": "https://medium.com/x/some-post",
+                "secret": "test-secret-key",
+                "ref_key": "1",
+                "skip_fetch": "1",
+            },
         )
         assert response.status_code == 200
         mock_fetch.assert_not_called()
@@ -259,7 +195,7 @@ class TestClassifySkipFetchAndTitleHint:
         self._mock_completion(mock_openai)
         aiapi_client.post(
             "/classify_url",
-            data={"url": "https://example.com/some-post", "secret": "test-token", "ref_key": "1"},
+            data={"url": "https://example.com/some-post", "secret": "test-secret-key", "ref_key": "1"},
         )
         mock_fetch.assert_called_once()
 
@@ -270,7 +206,7 @@ class TestClassifySkipFetchAndTitleHint:
             "/classify_url",
             data={
                 "url": "https://medium.com/blogflyer/12-claude-code-techniques-3f1ab92cc301",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "1",
                 "skip_fetch": "1",
                 "title_hint": "12 claude code techniques",

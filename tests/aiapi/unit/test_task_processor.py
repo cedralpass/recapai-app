@@ -37,7 +37,7 @@ class TestTaskProcessor:
         response = aiapi_client.post(
             "/process_task",
             data={
-                "secret": "test-token"
+                "secret": "test-secret-key"
                 # Missing context, prompt, and format
             },
         )
@@ -71,7 +71,7 @@ class TestTaskProcessor:
                 "context": "This is the context for processing",
                 "prompt": "Please process this task",
                 "format": "JSON format instructions",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "test-123",
                 "prompt_history": json.dumps(prompt_history),
             },
@@ -157,7 +157,7 @@ class TestTaskProcessor:
                 "context": "This is the context",
                 "prompt": "Please process this task",
                 "format": "JSON format",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "test-123",
             },
         )
@@ -187,7 +187,7 @@ class TestTaskProcessor:
                 "context": "This is the context",
                 "prompt": "Please process this task",
                 "format": "JSON format",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 # Missing ref_key
             },
         )
@@ -220,7 +220,7 @@ class TestTaskProcessor:
                 "context": "test context",
                 "prompt": "test prompt",
                 "format": "json",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "1",
             },
         )
@@ -259,7 +259,7 @@ class TestTaskProcessor:
                 "context": "test context",
                 "prompt": "test prompt",
                 "format": "json",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "2",
             },
         )
@@ -302,7 +302,7 @@ class TestTaskProcessor:
                     "Keep categories concise and understandable to a human reader."
                 ),
                 "format": "json",
-                "secret": "test-token",
+                "secret": "test-secret-key",
                 "ref_key": "2",
             },
         )
