@@ -128,13 +128,6 @@ def css():
     return render_template("css.html", title="CSS")
 
 
-@bp.route("/job")
-@login_required
-def job():
-    job = enqueue_for_user(current_user.id, "recap.tasks.example", description="example", kwargs={"seconds": 5})
-    return "Job is Executing " + job.id + " its status " + job.get_status(refresh=True)
-
-
 # a url for showing a job_id
 @bp.route("/job/<string:id>/show")
 @login_required
@@ -159,21 +152,8 @@ def add_article():
 @bp.route("/<int:id>/show", methods=("GET", "POST"))
 @login_required
 def show(id):
-    article = None
-
-    try:
-        stmt = (
-            sa.select(Article).where(Article.id == id, Article.user_id == current_user.id).order_by(Article.id.desc())
-        )
-        article = db.session.execute(stmt).scalar_one()
-    except sa.exc.NoResultFound as nre:
-        flash("Article not found", "error")
-        print(nre)
-    except Exception as ex:
-        flash("General Exception", "error")
-        print(ex)
-
-    if article and not article.is_viewed:
+    article = db.first_or_404(user_article_select(current_user.id, id))
+    if not article.is_viewed:
         article.is_viewed = True
         db.session.commit()
 
@@ -218,7 +198,7 @@ def show(id):
 @bp.route("/articles/<int:id>/read", methods=("GET",))
 @login_required
 def read_article(id):
-    article = db.session.execute(user_article_select(current_user.id, id)).scalar_one()
+    article = db.first_or_404(user_article_select(current_user.id, id))
     if not article.is_read:
         article.is_read = True
         db.session.commit()
@@ -228,18 +208,17 @@ def read_article(id):
 @bp.route("/articles/<int:id>/toggle-read", methods=("POST",))
 @login_required
 def toggle_read(id):
-    article = db.session.execute(user_article_select(current_user.id, id)).scalar_one()
+    article = db.first_or_404(user_article_select(current_user.id, id))
     article.is_read = not article.is_read
     db.session.commit()
     return redirect(request.referrer or url_for("routes.index"))
 
 
-@bp.route("/<int:id>/reclassify", methods=("GET", "POST"))
+@bp.route("/<int:id>/reclassify", methods=("POST",))
 @login_required
 def reclassify(id):
     print("inside reclassify")
-    stmt = sa.select(Article).where(Article.id == id, Article.user_id == current_user.id).order_by(Article.id.desc())
-    article = db.session.execute(stmt).scalar_one()
+    article = db.first_or_404(user_article_select(current_user.id, id))
     # current_app.logger.info("calling async Classification Service for article %s", article['url_path'])
     # recap.tasks.classify_url(url_path, g.user['id'])
     job = enqueue_for_user(
@@ -254,13 +233,13 @@ def reclassify(id):
     return redirect(url_for("routes.index"))
 
 
-@bp.route("/<int:id>/delete", methods=("GET",))
+@bp.route("/articles/<int:id>/delete", methods=("POST",))
 @login_required
 def delete(id):
-    article = db.session.execute(user_article_select(current_user.id, id)).scalar_one()
+    article = db.first_or_404(user_article_select(current_user.id, id))
     db.session.delete(article)
     db.session.commit()
-    flash("Article is deteled")
+    flash("Article deleted.")
     return redirect(url_for("routes.index"))
 
 
@@ -290,8 +269,6 @@ def health_ping_status():
 def health_workers():
     conn = current_app.redis
     queue = Queue(current_app.task_queue.name, connection=conn)
-    if request.args.get("clean") == "true":
-        clean_worker_registry(queue)
     workers = Worker.all(connection=conn)
 
     worker_data = [

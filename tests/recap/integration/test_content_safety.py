@@ -101,7 +101,7 @@ class TestMessages:
             db.session.add(article)
             db.session.commit()
             article_id = article.id
-        html = authenticated_client.get(f"/{article_id}/reclassify", follow_redirects=True).get_data(as_text=True)
+        html = authenticated_client.post(f"/{article_id}/reclassify", follow_redirects=True).get_data(as_text=True)
         assert "Article is being reclassified." in html
         assert "&lt;a" not in html
 

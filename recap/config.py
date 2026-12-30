@@ -8,6 +8,8 @@ class Config:
     RECAP_Log_Level = env.str("RECAP_LogLevel")
 
     RECAP_SECRET_KEY = env.str("SECRET_KEY")
+    # Send login cookies over https only. On by default on Render (which sets RENDER); local development uses http.
+    RECAP_SECURE_COOKIES = env.bool("RECAP_SECURE_COOKIES", env.bool("RENDER", False))
     RECAP_REDIS_URL = env.str("RECAP_REDIS_URL")
     RECAP_RQ_QUEUE = env.str("RECAP_RQ_QUEUE")
     ARTICLES_PER_PAGE = env.int("ARTICLES_PER_PAGE")

@@ -408,6 +408,9 @@ Used for destructive, irreversible actions (e.g. regenerating an API token).
 
 Note: Danger buttons use a JS `confirm()` dialog as a safety gate before the action fires.
 
+Beside other actions, use the outlined version instead: `bg-white border border-red-200 text-red-600 hover:bg-red-50`
+(e.g. "Delete" on the article page).
+
 #### Disabled Button
 Used to show a non-interactive loading state during article classification:
 

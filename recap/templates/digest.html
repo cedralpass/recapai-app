@@ -50,7 +50,7 @@
   btn.addEventListener('click', function () {
     btn.disabled = true;
     btn.textContent = 'Regenerating…';
-    fetch('/digest/' + btn.dataset.digestId + '/regenerate', { method: 'POST' })
+    fetch('/digest/' + btn.dataset.digestId + '/regenerate', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token() }}' } })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         const jobId = data.job_id;
@@ -68,6 +68,9 @@
               }
             });
         }, 500);
+      })
+      .catch(function () {  // for example, this page's form token is no longer valid
+        btn.textContent = 'Could not start — reload the page';
       });
   });
 })();

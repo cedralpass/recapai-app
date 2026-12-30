@@ -1,5 +1,4 @@
 import json
-import time
 from datetime import datetime, timezone
 
 import sqlalchemy as sa
@@ -60,21 +59,6 @@ def _build_category_list(user_id):
                 merged.append(cat)
         return merged[:CATEGORY_CAP]
     return user_categories[:CATEGORY_CAP]
-
-
-# sample task
-def example(seconds=20):
-    app.logger.info("Running example Task for seconds %s ", seconds)
-    job = get_current_job()
-    print("Starting task")
-    for i in range(seconds):
-        job.meta["progress"] = 100.0 * i / seconds
-        job.save_meta()
-        print(i)
-        time.sleep(1)
-    job.meta["progress"] = 100
-    job.save_meta()
-    print("Task completed")
 
 
 def send_password_reset_email_task(user_id):

@@ -131,6 +131,7 @@
                 <div class="flex items-center gap-3">
                     <span class="text-xs text-gray-400 truncate max-w-[120px]">{{ article.url_path | replace('https://', '') | replace('http://', '') }}</span>
                     <form method="post" action="{{ url_for('routes.toggle_read', id=article.id) }}" class="inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit"
                                 title="{{ 'Mark as unread' if article.is_read else 'Mark as read' }}"
                                 aria-label="{{ 'Mark as unread' if article.is_read else 'Mark as read' }}"

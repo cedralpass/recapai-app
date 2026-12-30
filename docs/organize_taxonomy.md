@@ -30,9 +30,11 @@ Aggregates categories live from the articles table — no materialized category 
 
 All routes are in `recap/profile/__init__.py`.
 
-### `GET /organize_taxonomy`
+### `POST /organize_taxonomy`
 
-Entry point. Called when the user clicks **Reclassify** on their profile page.
+Entry point. Called when the user clicks **Consolidate** on their profile page. It queues the job and redirects to
+`/organize_taxonomy/processing/<job_id>`, a waiting page that opens the result when the job finishes. The steps below
+run in the job (1–2) and on the result page (3–4).
 
 1. Fetches `current_user.get_categories()` → list of `(category, count)` tuples.
 2. Formats the category names as a comma-separated string and sends to `AiApiHelper.PerformTask()` with:
