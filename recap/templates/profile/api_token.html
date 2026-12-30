@@ -50,6 +50,7 @@
   <div class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-2">Danger zone</div>
   <form method="POST" action="{{ url_for('profile.api_token') }}"
         onsubmit="return confirm('Regenerate token? Your existing token will stop working immediately.')">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="action" value="regenerate">
     <button type="submit"
             class="w-full border border-red-200 text-red-600 font-semibold text-sm py-2.5 rounded-lg hover:bg-red-50 transition-colors">

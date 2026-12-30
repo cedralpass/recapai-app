@@ -343,12 +343,13 @@ async function triggerDigest(triggerUrl, sendForReal) {
   try {
     const res = await fetch(triggerUrl, {
       method: 'POST',
-      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'X-CSRFToken': '{{ csrf_token() }}' },
     });
     const data = await res.json();
     jobId = data.job_id;
   } catch (_) {
     setButtonsDisabled(false);
+    alert('Could not start the digest. Reload the page and try again.');
     return;
   }
 

@@ -175,6 +175,16 @@ The ruff hook runs automatically on `git commit`. The other two steps are manual
 
 All required test env vars are set as defaults in `tests/conftest.py` — no prefix needed locally. Redis must be running (`brew services start redis`) as the test suite connects to it.
 
+### Forgery protection
+
+Every POST outside `/api/v1` needs a token, or it is refused with a 400. In a template:
+- Form: `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">` (or `form.hidden_tag()`)
+- Script: `headers: { 'X-CSRFToken': '{{ csrf_token() }}' }`
+
+Anything that changes data or starts AI work must be a POST, never a link. `conftest.py` turns the protection
+off, so other tests prove nothing about it: `test_forgery_protection.py` turns it on and checks every address
+and template.
+
 ### Integration test approach
 
 HTTP boundaries are mocked with **`respx`** (httpx-native, no VCR.py needed).
@@ -254,7 +264,7 @@ Pages covered: unauthenticated homepage, login, register, forgot/reset password,
 
 ```
 recap/              ← Main Flask app (web UI)
-  __init__.py       ← App factory, blueprint registration, CORS, RQ setup;
+  __init__.py       ← App factory, blueprint registration, CORS, RQ setup, forgery protection (CSRFProtect), cookie settings;
                        inject_digest_state context processor (has_unread_digest, latest_digest)
   models.py         ← SQLAlchemy models (User, Article, DigestRun)
                        Article.url_only_reason / url_guess_summary / url_only_clause() detect URL-only classifications
@@ -311,8 +321,8 @@ BUGS.md             ← Known bugs tracked here (open issues not yet scheduled)
 
 Two user-facing routes let users reorganise their article taxonomy with AI assistance:
 
-- **Consolidate** (`GET /organize_taxonomy`) — merges similar/overlapping categories
-- **Split** (`GET /user/<username>/suggest_splits`) — breaks large categories (≥12 articles) into sub-groups
+- **Consolidate** (`POST /organize_taxonomy`) — merges similar/overlapping categories
+- **Split** (`POST /user/<username>/suggest_splits`) — breaks large categories (≥12 articles) into sub-groups
 
 Both use `AiApiHelper.PerformTask()` → `aiapi/task_processor.py` → OpenAI. Prompt structure,
 example payloads, OpenAI parameters, and tuning levers are documented in

@@ -182,14 +182,14 @@ class TestAddArticleRoute:
 @pytest.mark.recap
 class TestDeleteRoute:
     def test_delete_removes_article(self, authenticated_client, recap_app, test_user):
-        """GET /<id>/delete removes the article and redirects to index."""
+        """POST /articles/<id>/delete removes the article and redirects to index."""
         with recap_app.app_context():
             article = Article(url_path="https://example.com/to-delete", user_id=test_user.id)
             db.session.add(article)
             db.session.commit()
             article_id = article.id
 
-        response = authenticated_client.get(f"/{article_id}/delete", follow_redirects=True)
+        response = authenticated_client.post(f"/articles/{article_id}/delete", follow_redirects=True)
         assert response.status_code == 200
 
         with recap_app.app_context():
@@ -197,8 +197,8 @@ class TestDeleteRoute:
             assert gone is None
 
     def test_delete_requires_login(self, recap_client):
-        """DELETE without login redirects to login."""
-        response = recap_client.get("/999/delete")
+        """POST without login redirects to login."""
+        response = recap_client.post("/articles/999/delete")
         assert response.status_code == 302
         assert "/auth/login" in response.headers["Location"]
 
@@ -207,7 +207,7 @@ class TestDeleteRoute:
 @pytest.mark.recap
 class TestReclassifyRoute:
     def test_reclassify_enqueues_job_and_redirects(self, authenticated_client, recap_app, test_user, mocker):
-        """GET /<id>/reclassify enqueues classify_url job and redirects to index."""
+        """POST /<id>/reclassify enqueues classify_url job and redirects to index."""
         with recap_app.app_context():
             article = Article(url_path="https://example.com/reclassify-me", user_id=test_user.id)
             db.session.add(article)
@@ -219,7 +219,7 @@ class TestReclassifyRoute:
         mock_job.get_status.return_value = "queued"
         mock_enqueue = mocker.patch.object(recap_app.task_queue, "enqueue", return_value=mock_job)
 
-        response = authenticated_client.get(f"/{article_id}/reclassify", follow_redirects=True)
+        response = authenticated_client.post(f"/{article_id}/reclassify", follow_redirects=True)
         assert response.status_code == 200
         mock_enqueue.assert_called_once()
         assert mock_enqueue.call_args[0][0] == "recap.tasks.classify_url"
@@ -238,27 +238,6 @@ class TestCssRoute:
         response = recap_client.get("/css", headers={"Content-Type": "application/json"})
         assert response.status_code == 200
         assert response.get_json() == "css"
-
-
-@pytest.mark.integration
-@pytest.mark.recap
-class TestJobRoute:
-    def test_job_enqueues_example_task(self, authenticated_client, recap_app, mocker):
-        """GET /job enqueues the example task and returns job id in body."""
-        mock_job = mocker.MagicMock()
-        mock_job.id = "example-job-id"
-        mock_job.get_status.return_value = "queued"
-        mocker.patch.object(recap_app.task_queue, "enqueue", return_value=mock_job)
-
-        response = authenticated_client.get("/job")
-        assert response.status_code == 200
-        assert b"example-job-id" in response.data
-
-    def test_job_requires_login(self, recap_client):
-        """Unauthenticated GET /job redirects to login."""
-        response = recap_client.get("/job")
-        assert response.status_code == 302
-        assert "/auth/login" in response.headers["Location"]
 
 
 @pytest.mark.integration

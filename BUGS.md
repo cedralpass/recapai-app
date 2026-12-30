@@ -1,5 +1,13 @@
 # Known Bugs
 
+## Consolidate result page crashes when an article has no category
+
+**Status:** Open
+
+`organize_taxonomy_result` calls `cat.category.startswith(...)`, but `User.get_categories()` includes a row with
+category `None` while an article is still waiting to be classified. The page then returns a 500, so save an article
+and open a Consolidate result straight away to see it. Found while testing forgery protection.
+
 ## Web digest job poll never reports "finished"
 
 **Status:** Fixed

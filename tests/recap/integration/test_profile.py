@@ -122,40 +122,20 @@ class TestEditProfileRoute:
 @pytest.mark.integration
 @pytest.mark.recap
 class TestOrganizeTaxonomyRoute:
-    @patch("recap.profile.AiApiHelper")
-    def test_organize_taxonomy_returns_200(self, mock_ai, authenticated_client, recap_app, test_user):
-        """GET /organize_taxonomy returns 200 when AI responds successfully."""
-        mock_ai.PerformTask.return_value = {
-            "description": "Consolidated some overlapping categories.",
-            "mappings": [
-                {"old_category": "Tech", "new_category": "Technology"},
-            ],
-        }
-
-        with recap_app.app_context():
-            db.session.add(
-                Article(
-                    url_path="https://a.com/1",
-                    user_id=test_user.id,
-                    category="Tech",
-                )
-            )
-            db.session.commit()
-
-        response = authenticated_client.get("/organize_taxonomy")
-        assert response.status_code == 200
-
-    def test_organize_taxonomy_shows_processing_page(self, authenticated_client, recap_app, test_user):
-        """GET /organize_taxonomy immediately returns the spinner/processing page."""
-        from unittest.mock import MagicMock
-
-        mock_job = MagicMock()
-        mock_job.id = "test-job-id-org"
-        with patch.object(recap_app.task_queue, "enqueue", return_value=mock_job):
-            response = authenticated_client.get("/organize_taxonomy")
-        assert response.status_code == 200
-        assert b"Working on it" in response.data
-        assert b"test-job-id-org" in response.data
+    def test_organize_taxonomy_starts_a_job_then_shows_the_waiting_page(self, authenticated_client, recap_app):
+        """POST starts the job; the waiting page has its own address, so a refresh starts nothing."""
+        job_id = "11111111-2222-4333-8444-555555555555"
+        with patch.object(recap_app.task_queue, "enqueue") as enqueue:
+            enqueue.return_value.id = job_id
+            started = authenticated_client.post("/organize_taxonomy")
+            assert started.headers["Location"] == f"/organize_taxonomy/processing/{job_id}"
+            for _ in range(2):
+                page = authenticated_client.get(started.headers["Location"])
+                assert page.status_code == 200
+                assert b"Working on it" in page.data
+                assert f"/job/{job_id}/show" in page.text
+                assert f"/organize_taxonomy/result/{job_id}" in page.text
+        assert enqueue.call_count == 1
 
     def test_organize_taxonomy_result_shows_ai_description(self, authenticated_client, recap_app, test_user):
         """The AI description appears on the result page (loaded from Redis)."""
@@ -209,8 +189,8 @@ class TestOrganizeTaxonomyRoute:
         assert response.status_code == 302
 
     def test_organize_taxonomy_requires_login(self, recap_client):
-        """Unauthenticated GET redirects to login."""
-        response = recap_client.get("/organize_taxonomy")
+        """Unauthenticated POST redirects to login."""
+        response = recap_client.post("/organize_taxonomy")
         assert response.status_code == 302
         assert "/auth/login" in response.headers["Location"]
 
@@ -262,10 +242,10 @@ class TestApplyTaxonomyRoute:
             assert "category_mapping" not in sess
 
     def test_apply_taxonomy_without_session_redirects(self, authenticated_client):
-        """POST without a session mapping redirects to organize_taxonomy."""
+        """POST without a session mapping goes back to the profile, without starting a paid job."""
         response = authenticated_client.post("/apply_taxonomy", follow_redirects=False)
         assert response.status_code == 302
-        assert "organize_taxonomy" in response.headers["Location"]
+        assert response.headers["Location"] == "/user/testuser"
 
     def test_apply_taxonomy_requires_login(self, recap_client):
         """Unauthenticated POST redirects to login."""
@@ -368,17 +348,13 @@ class TestOrganizeTaxonomyWithSeedData:
         missing = fixture_old_categories - set(mapping.keys())
         assert missing == set(), f"organize_taxonomy session mapping is missing fixture categories: {missing}"
 
-    @patch("recap.profile.AiApiHelper")
-    def test_session_mapping_old_categories_match_db_exactly(
-        self, mock_ai, seeded_authenticated_client, seeded_user, recap_app
-    ):
+    def test_session_mapping_old_categories_match_db_exactly(self, seeded_authenticated_client, seeded_user, recap_app):
         """
         Every old_category key in the mapping must exactly match a category string
         stored in the database.  A mismatch means apply_taxonomy will silently skip
         those articles.
         """
-        fixture = _load_seed_fixture()
-        mock_ai.PerformTask.return_value = fixture
+        redis_data = json.dumps(_load_seed_fixture()).encode()
 
         with recap_app.app_context():
             db_categories = {
@@ -389,10 +365,12 @@ class TestOrganizeTaxonomyWithSeedData:
                 if row[0] is not None
             }
 
-        seeded_authenticated_client.get("/organize_taxonomy")
+        with patch.object(recap_app.redis, "get", return_value=redis_data):
+            seeded_authenticated_client.get("/organize_taxonomy/result/fake-job-id")
 
         with seeded_authenticated_client.session_transaction() as sess:
-            mapping = sess.get("category_mapping", {})
+            mapping = sess["category_mapping"]
+        assert mapping
 
         unmatched = set(mapping.keys()) - db_categories
         assert unmatched == set(), (
@@ -555,7 +533,7 @@ class TestApplyTaxonomyWithSeedData:
 @pytest.mark.recap
 class TestSuggestSplitsRoute:
     """
-    Tests for GET /user/<username>/suggest_splits (Phase 2).
+    Tests for POST /user/<username>/suggest_splits (Phase 2).
 
     The seeded dataset has Artificial Intelligence with 27 articles, which
     exceeds the default threshold of 12 — perfect for exercising split logic.
@@ -585,16 +563,20 @@ class TestSuggestSplitsRoute:
             "assignments": assignments,
         }
 
-    def test_suggest_splits_returns_200(self, seeded_authenticated_client, seeded_user, recap_app):
-        """GET /suggest_splits immediately returns the processing page."""
-        from unittest.mock import MagicMock
-
-        mock_job = MagicMock()
-        mock_job.id = "test-splits-job-id"
-        with patch.object(recap_app.task_queue, "enqueue", return_value=mock_job):
-            response = seeded_authenticated_client.get(self.SPLIT_URL + "?threshold=12")
-        assert response.status_code == 200
-        assert b"Working on it" in response.data
+    def test_suggest_splits_starts_a_job_then_shows_the_waiting_page(self, seeded_authenticated_client, recap_app):
+        """POST starts the job; the waiting page has its own address, so a refresh starts nothing."""
+        job_id = "11111111-2222-4333-8444-555555555555"
+        with patch.object(recap_app.task_queue, "enqueue") as enqueue:
+            enqueue.return_value.id = job_id
+            started = seeded_authenticated_client.post(self.SPLIT_URL + "?threshold=15")
+            assert started.headers["Location"] == f"/suggest_splits/processing/{job_id}"
+            for _ in range(2):
+                page = seeded_authenticated_client.get(started.headers["Location"])
+                assert page.status_code == 200
+                assert b"Working on it" in page.data
+                assert f"/suggest_splits/result/{job_id}" in page.text
+        assert enqueue.call_count == 1
+        assert enqueue.call_args[0][2] == 15
 
     def test_suggest_splits_result_stores_assignments_in_session(
         self, seeded_authenticated_client, seeded_user, recap_app
@@ -667,8 +649,8 @@ class TestSuggestSplitsRoute:
         assert response.status_code == 302
 
     def test_suggest_splits_requires_login(self, recap_client):
-        """Unauthenticated GET redirects to login."""
-        response = recap_client.get("/user/seeduser/suggest_splits")
+        """Unauthenticated POST redirects to login."""
+        response = recap_client.post("/user/seeduser/suggest_splits")
         assert response.status_code == 302
         assert "/auth/login" in response.headers["Location"]
 

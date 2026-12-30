@@ -218,7 +218,7 @@ function closeSheet() {
       if (bar) bar.style.width = progress + '%';
     }, 2000);
 
-    fetch('/digest/generate', { method: 'POST' })
+    fetch('/digest/generate', { method: 'POST', headers: { 'X-CSRFToken': '{{ csrf_token() }}' } })
       .then(function (r) { return r.json(); })
       .then(function (data) {
         const jobId = data.job_id;
@@ -239,6 +239,10 @@ function closeSheet() {
               }
             });
         }, 500);
+      })
+      .catch(function () {  // for example, this page's form token is no longer valid
+        clearInterval(progressInterval);
+        if (card) card.innerHTML = '<div class="text-red-600 text-sm p-1">Could not start. Reload the page and try again.</div>';
       });
   }
 

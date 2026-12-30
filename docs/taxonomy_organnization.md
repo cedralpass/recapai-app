@@ -8,7 +8,7 @@ RecapAI has two AI-assisted methods for managing the article taxonomy. They are 
 
 | | Consolidate | Split |
 |---|---|---|
-| **Route** | `GET /organize_taxonomy` | `GET /user/<username>/suggest_splits` |
+| **Route** | `POST /organize_taxonomy` | `POST /user/<username>/suggest_splits` |
 | **UI entry** | Profile page → "Consolidate" button | Profile page → "Split" button |
 | **What it does** | Merges similar/overlapping categories | Breaks one large category into sub-groups |
 | **Unit of work** | Category-level (renames categories) | Article-level (reassigns each article) |
@@ -27,7 +27,7 @@ Use this when the taxonomy has grown fragmented — many small categories (1–5
 
 ### Route flow (`recap/profile/__init__.py`)
 
-1. `GET /organize_taxonomy` triggers `build_rich_organize_context(user_id)` — queries all classified articles and builds a category list enriched with article counts and aggregated sub-categories (capped at 4 per category to control token length).
+1. `POST /organize_taxonomy` queues a job and redirects to a waiting page. The job runs `build_rich_organize_context(user_id)` — queries all classified articles and builds a category list enriched with article counts and aggregated sub-categories (capped at 4 per category to control token length).
 2. Calls `AiApiHelper.PerformTask(context, PROMPT, FORMAT, user_id)` which POSTs to the `aiapi` service at `/process_task`.
 3. The aiapi service calls `build_prompt(context, PROMPT, FORMAT)` to assemble the OpenAI messages array, then calls `openai.chat.completions.create(...)`.
 4. Response is parsed into per-suggestion groups. Each suggestion covers one or more old categories merging into one new category.
@@ -97,7 +97,7 @@ Use this when a category has grown large (default threshold: 12 articles) and ha
 
 ### Route flow (`recap/profile/__init__.py`)
 
-1. `GET /user/<username>/suggest_splits?threshold=12` finds all categories at or above the threshold.
+1. `POST /user/<username>/suggest_splits?threshold=12` queues a job and redirects to a waiting page. The job finds all categories at or above the threshold.
 2. For each large category, `build_split_context(category_name, articles)` queries every article in that category (id, title, sub_categories) and formats them as a numbered list.
 3. Calls `AiApiHelper.PerformTask(context, SPLIT_PROMPT, SPLIT_FORMAT, user_id)` — one API call per large category.
 4. Response maps each article ID to a new category name. `session['split_assignments']` stores these as `{ 'split_0': {'101': 'AI Applications', '102': 'Model Training', ...}, ... }`.

@@ -184,3 +184,5 @@ Pushing to `main` automatically triggers `.github/workflows/deploy.yml`:
 - `RENDER_DEPLOY_HOOK_FULL` — deploy hook URL from Render dashboard
 
 **Production env vars** are set in the Render dashboard, not in the image. Update them there when adding new required config.
+
+**Secure cookies:** login cookies are sent over https only when `RECAP_SECURE_COOKIES` is true. It defaults to true on Render (which sets `RENDER`) and false elsewhere, because local development uses http.

@@ -45,7 +45,7 @@ def edit_profile():
     return render_template("profile/edit_profile.html", title="Edit Profile", form=form)
 
 
-@bp.route("/organize_taxonomy", methods=["GET"])
+@bp.route("/organize_taxonomy", methods=["POST"])
 @login_required
 def organize_taxonomy():
     job = enqueue_for_user(
@@ -54,10 +54,17 @@ def organize_taxonomy():
         current_user.id,
         job_timeout=300,
     )
+    return redirect(url_for("profile.organize_taxonomy_processing", job_id=job.id))
+
+
+@bp.route("/organize_taxonomy/processing/<uuid:job_id>")
+@login_required
+def organize_taxonomy_processing(job_id):
+    """Waiting page. It has its own address, so refreshing it doesn't start another paid job."""
     return render_template(
         "profile/taxonomy_processing.html",
-        job_id=job.id,
-        result_url=url_for("profile.organize_taxonomy_result", job_id=job.id),
+        job_id=job_id,
+        result_url=url_for("profile.organize_taxonomy_result", job_id=job_id),
         retry_url=url_for("profile.organize_taxonomy"),
         title="Organising Taxonomy…",
         show_progress=False,
@@ -171,7 +178,7 @@ def apply_taxonomy():
     category_mapping = session.get("category_mapping")
     if not category_mapping:
         flash("No category mapping found. Please generate suggestions first.")
-        return redirect(url_for("profile.organize_taxonomy"))
+        return redirect(url_for("profile.user", username=current_user.username))
 
     # Distinguish between the new form (has accepted_* fields) and old callers
     # (tests that POST with no form data).  When the new form is present we
@@ -210,7 +217,7 @@ def apply_taxonomy():
     return redirect(url_for("profile.user", username=current_user.username))
 
 
-@bp.route("/user/<username>/suggest_splits", methods=["GET"])
+@bp.route("/user/<username>/suggest_splits", methods=["POST"])
 @login_required
 def suggest_splits(username):
     threshold = request.args.get("threshold", 12, type=int)
@@ -221,10 +228,17 @@ def suggest_splits(username):
         threshold,
         job_timeout=1800,
     )
+    return redirect(url_for("profile.suggest_splits_processing", job_id=job.id))
+
+
+@bp.route("/suggest_splits/processing/<uuid:job_id>")
+@login_required
+def suggest_splits_processing(job_id):
+    """Waiting page, like organize_taxonomy_processing."""
     return render_template(
         "profile/taxonomy_processing.html",
-        job_id=job.id,
-        result_url=url_for("profile.suggest_splits_result", job_id=job.id),
+        job_id=job_id,
+        result_url=url_for("profile.suggest_splits_result", job_id=job_id),
         retry_url=url_for("profile.suggest_splits", username=current_user.username),
         title="Splitting Categories…",
         show_progress=True,

@@ -141,6 +141,7 @@
   <!-- Apply form -->
   <div class="mt-5">
     <form action="{{ url_for('profile.apply_splits') }}" method="post" id="splits-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       {% for s in suggestion_list %}
       <input type="hidden" name="accepted_{{ s.id }}" value="1" id="input_{{ s.id }}">
       {% endfor %}

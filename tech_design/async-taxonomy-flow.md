@@ -1,5 +1,9 @@
 # Async Taxonomy Flow — Option B Implementation Brief
 
+> **Changed since this was written:** the two start addresses are now `POST`, and they redirect to a waiting page at its
+> own address (`/organize_taxonomy/processing/<job_id>`, `/suggest_splits/processing/<job_id>`). Refreshing that page
+> doesn't start another paid job.
+
 ## Problem
 
 Both `/organize_taxonomy` and `/user/<username>/suggest_splits` call the AI API
