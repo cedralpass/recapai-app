@@ -529,7 +529,7 @@ Shown in place of the card list when `articles` is empty. Centered, muted, and p
 - `px-3 pt-3 pb-3 mb-2` padding/margin rhythm
 - Bottom margin (`mb-2`) stacks cards with a small gap
 - Cards are scannable: title + date on top row, author below, 2-line summary teaser (`line-clamp-2`), category badge + source URL + action link on bottom row
-- URL-only articles (site blocked or down, `article.url_only_reason` set) replace the summary teaser with a compact notice — see [URL-only notice](#712-info-boxes)
+- URL-only articles (site blocked or down, or a link Recap can't read, `article.url_only_reason` set) replace the summary teaser with a compact notice — see [URL-only notice](#712-info-boxes)
 
 ### 7.6 Badges & Tags
 
@@ -744,7 +744,7 @@ Characteristics:
 - `rounded-lg` — more rounded than the standard `rounded` used on cards
 - `p-4` — generous padding on all sides
 
-**URL-only notice** (site blocked our crawler or was unreachable, so the entry is a guess from the URL).
+**URL-only notice** (site blocked our crawler or was unreachable, or the link is a file or too large, so the entry is a guess from the URL).
 Text lives in `templates/_url_only_notice.html`, e.g. *"Summary not available — Medium is blocking our crawler."*
 
 Card and search results, compact variant replacing the summary teaser:

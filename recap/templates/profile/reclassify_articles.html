@@ -52,7 +52,7 @@
        class="rounded-full px-3 py-1 border {{ 'bg-indigo-600 border-indigo-600 text-white font-semibold' if show == 'attention' else 'border-gray-200 text-gray-600 hover:bg-gray-50' }}">
       Needs attention
     </a>
-    <span class="text-gray-400">Blocked sites and articles that never finished classifying</span>
+    <span class="text-gray-400">Links Recap couldn't read and articles that never finished classifying</span>
   </div>
 
   {% if pagination.total == 0 %}
@@ -101,7 +101,7 @@
               </a>
               {% if article.url_only_reason %}
               <span class="inline-block mt-1 bg-blue-50 text-blue-700 rounded px-1.5 py-0.5 text-xs">
-                {{ 'Blocked' if article.url_only_reason == 'blocked' else 'Site unreachable' }} — summary from URL only
+                {{ {'blocked': 'Blocked', 'unreadable': 'Not a readable page'}.get(article.url_only_reason, 'Site unreachable') }} — summary from URL only
               </span>
               {% endif %}
             </td>

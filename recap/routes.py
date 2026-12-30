@@ -257,10 +257,7 @@ def reclassify(id):
         kwargs={"url": article.url_path, "user_id": current_user.id, "article_id": article.id},
     )
     print("Job is Executing " + job.id + " its status " + job.get_status(refresh=True))
-    job_url = url_for("routes.job_show", id=job.id)
-    flash(
-        f'Article is being reclassified. Job <a href="{job_url}" class="underline font-mono text-sm">{job.id}</a> — will be classified within 20 seconds.'
-    )
+    flash("Article is being reclassified. It will be classified within 20 seconds.")
     # current_app.logger.info("Classification Service returned")
     return redirect(url_for("routes.index"))
 

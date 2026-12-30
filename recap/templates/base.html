@@ -78,7 +78,7 @@
     <div class="px-2 py-2 my-2 mx-2 text-base space-y-1" id="flash">
         {% for category, message in messages %}
         <div class="rounded-xl px-3 py-2 {% if category == 'error' %}bg-red-100 text-red-900{% else %}bg-green-200 text-slate-900{% endif %}">
-            {{ message | safe }}
+            {{ message }}
         </div>
         {% endfor %}
     </div>

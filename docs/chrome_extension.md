@@ -185,6 +185,6 @@ ignored) updates that article instead of creating a duplicate.
 |------|---------|
 | 201 | New article queued (`status: queued`) |
 | 200 | Already in the list: `status: updated` (new text captured, reclassifying) or `status: exists` (nothing new, no job) |
-| 400 | Missing or empty `url`, non-HTTPS URL, or URL longer than 255 characters |
+| 400 | Missing or empty `url`, non-HTTPS URL, URL containing `<`, `>`, `"`, `\` or spaces, or URL longer than 255 characters |
 | 401 | Token missing, invalid, or not associated with any user |
 | 413 | Request body larger than 5 MB |

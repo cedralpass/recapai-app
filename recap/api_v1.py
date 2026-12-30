@@ -1,4 +1,3 @@
-import urllib.parse
 from datetime import datetime, timezone
 from functools import wraps
 
@@ -9,6 +8,7 @@ from recap import db
 from recap.aiapi_helper import extract_article_text
 from recap.config import Config
 from recap.jobs import enqueue_for_user, get_user_job, job_status_value
+from recap.links import link_problem
 from recap.models import Article, User
 from recap.queries import (
     DIGEST_TASK,
@@ -22,10 +22,13 @@ from recap.queries import (
 
 bp = Blueprint("api_v1", __name__, url_prefix="/api/v1")
 
-# Page HTML from the extension can be large (Medium pages are ~0.5–1.5 MB); cap the request body.
-MAX_BODY_BYTES = 5 * 1024 * 1024
 # Upper bound on ?per_page= for the article list.
 MAX_PER_PAGE = 50
+
+
+@bp.errorhandler(413)
+def _request_too_large(_error):
+    return jsonify({"error": "Request too large (max 5 MB)"}), 413
 
 
 def _get_user_from_bearer_token():
@@ -122,9 +125,6 @@ def create_article():
     if user is None:
         return jsonify({"error": "Invalid or missing API token"}), 401
 
-    if request.content_length and request.content_length > MAX_BODY_BYTES:
-        return jsonify({"error": "Request too large (max 5 MB)"}), 413
-
     body = request.get_json(silent=True)
     if body is None:
         return jsonify({"error": "Request body must be valid JSON"}), 400
@@ -133,16 +133,9 @@ def create_article():
     if not url:
         return jsonify({"error": "url is required"}), 400
 
-    try:
-        parsed = urllib.parse.urlparse(url)
-    except Exception:
-        return jsonify({"error": "Invalid URL"}), 400
-
-    if parsed.scheme != "https":
-        return jsonify({"error": "Only HTTPS URLs are accepted. Please update the link to start with https://"}), 400
-
-    if not parsed.hostname:
-        return jsonify({"error": "Invalid URL — hostname is missing"}), 400
+    problem = link_problem(url)
+    if problem:
+        return jsonify({"error": problem}), 400
 
     html = body.get("html")
     content = extract_article_text(html) if isinstance(html, str) and html else None
