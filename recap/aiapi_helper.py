@@ -5,7 +5,7 @@ import httpx
 from environs import Env
 from flask import current_app
 
-from aiapi.safe_fetch import UnsafeUrlError, fetch_public
+from aiapi.safe_fetch import UnreadablePageError, UnsafeUrlError, fetch_public
 from recap.config import Config
 
 # Optional: used for article text extraction (Step 3)
@@ -36,6 +36,8 @@ class _Sentinel:
 # Returned by fetch_article_content when the site actively blocks our bot (HTTP 403).
 # Distinct from False ("site is down") so the task layer can treat it differently.
 SITE_BLOCKED = _Sentinel("SITE_BLOCKED")
+# Returned when the link works but isn't a page we can read. The keys are stored as Article.fetch_status.
+UNREADABLE = {"too_large": _Sentinel("TOO_LARGE"), "not_a_page": _Sentinel("NOT_A_PAGE")}
 
 
 def _site_name_from_url(url):
@@ -119,6 +121,7 @@ def fetch_article_content(url, max_chars=CONTENT_STORE_MAX_CHARS, timeout=18):
       None  — fetch succeeded but text could not be extracted
       False — site is unreachable (connection error, timeout, 5xx), or not at a public address
       SITE_BLOCKED — site returned 403 (bot/access blocked)
+      UNREADABLE[reason] — the link is a file ("not_a_page"), or bigger than we read ("too_large")
     """
     if not _HAS_READABILITY:
         current_app.logger.debug("fetch_article_content: readability not available, skipping fetch")
@@ -130,6 +133,9 @@ def fetch_article_content(url, max_chars=CONTENT_STORE_MAX_CHARS, timeout=18):
         # Same answer as a site that is down, so saving a link can't be used to map our network.
         current_app.logger.warning("fetch_article_content: fetch of %s refused: %s", url, e)
         return False
+    except UnreadablePageError as e:
+        current_app.logger.debug("fetch_article_content: can't read %s: %s", url, e.reason)
+        return UNREADABLE[e.reason]
     except (httpx.ConnectError, httpx.TimeoutException, httpx.RemoteProtocolError) as e:
         current_app.logger.debug("fetch_article_content: connection error for %s: %s", url, e)
         return False  # Site is unreachable
@@ -170,7 +176,8 @@ class AiApiHelper:
         """Classify an article. Uses `content` (stored article text) when given; otherwise crawls the URL.
 
         When a crawl succeeds, the extracted text is returned under "fetched_content" so the caller
-        can store it; site_down / site_blocked flag a failed crawl.
+        can store it; site_down / site_blocked flag a failed crawl, and unreadable ("too_large" or
+        "not_a_page") a link that isn't a page we can read.
 
         Raises AiServiceRefusedError if the AI service rejects our key.
         """
@@ -191,6 +198,7 @@ class AiApiHelper:
                 fetched_content = content
         site_down = content is False  # connection error / timeout / 5xx
         site_blocked = content is SITE_BLOCKED  # 403 bot-blocked
+        unreadable = next((reason for reason, sentinel in UNREADABLE.items() if content is sentinel), None)
         request_data = {"url": url, "ref_key": reference, "secret": Config.AI_API_SECRET_KEY}
         if content:  # only truthy strings (real text) reach here; sentinels are falsy
             request_data["content"] = content[:CLASSIFY_MAX_CHARS]
@@ -199,8 +207,8 @@ class AiApiHelper:
             title_hint = title_from_url(url)
             if title_hint:
                 request_data["title_hint"] = title_hint
-        if site_down or site_blocked:
-            # We already know the site won't serve us — stop aiapi from fetching it a second time.
+        if site_down or site_blocked or unreadable:
+            # We already know we can't read this link — stop aiapi from fetching it a second time.
             request_data["skip_fetch"] = "1"
         if categories:
             request_data["categories"] = ", ".join(categories)
@@ -229,6 +237,8 @@ class AiApiHelper:
             results_json["site_down"] = True
         if site_blocked:
             results_json["site_blocked"] = True
+        if unreadable:
+            results_json["unreadable"] = unreadable
         if fetched_content and results_json:  # only alongside a real classification; {} still means "failed"
             results_json["fetched_content"] = fetched_content
         return results_json

@@ -27,6 +27,31 @@ from recap.queries import (
 bp = Blueprint("routes", __name__)
 
 
+def _save_article(url):
+    """Add a link that passed ArticleForm to the user's list, queue its classification, and go to the list."""
+    article, created = Article.upsert_for_user(url, current_user)
+    if not created:
+        flash("That article is already in your list.")
+        return redirect(url_for("routes.index"))
+    if len(article.url_path) > 255:
+        db.session.rollback()
+        flash("That URL is too long to save (max 255 characters).", "error")
+        return redirect(url_for("routes.index"))
+    db.session.commit()
+    # TODO: Theroy is DB is asleep and task is fired off before its woken up.
+    current_app.logger.debug("launching task to classify %s for article.id %s", article.url_path, article.id)
+    job = enqueue_for_user(
+        current_user.id,
+        "recap.tasks.classify_url",
+        description="using AI to classify url",
+        kwargs={"url": article.url_path, "user_id": current_user.id, "article_id": article.id},
+    )
+    current_app.logger.debug("task launched to classify %s for article.url_path %s", job.id, article.url_path)
+    session["latest_job_id"] = job.id
+    flash("Your article is being classified!")
+    return redirect(url_for("routes.index"))
+
+
 @bp.route("/", methods=["GET", "POST"])
 @bp.route("/index", methods=["GET", "POST"])
 def index():
@@ -38,27 +63,7 @@ def index():
             current_app.redis.delete(f"user_flash:{current_user.id}")
     form = ArticleForm()
     if form.validate_on_submit():
-        article, created = Article.upsert_for_user(form.url_path.data, current_user)
-        if not created:
-            flash("That article is already in your list.")
-            return redirect(url_for("routes.index"))
-        if len(article.url_path) > 255:
-            db.session.rollback()
-            flash("That URL is too long to save (max 255 characters).", "error")
-            return redirect(url_for("routes.index"))
-        db.session.commit()
-        # TODO: Theroy is DB is asleep and task is fired off before its woken up.
-        current_app.logger.debug("launching task to classify %s for article.id %s", article.url_path, article.id)
-        job = enqueue_for_user(
-            current_user.id,
-            "recap.tasks.classify_url",
-            description="using AI to classify url",
-            kwargs={"url": article.url_path, "user_id": current_user.id, "article_id": article.id},
-        )
-        current_app.logger.debug("task launched to classify %s for article.url_path %s", job.id, article.url_path)
-        session["latest_job_id"] = job.id
-        flash("Your article is being classified!")
-        return redirect(url_for("routes.index"))
+        return _save_article(form.url_path.data)
 
     page = request.args.get("page", 1, type=int)
 
@@ -146,20 +151,7 @@ def job_show(id):
 def add_article():
     form = ArticleForm()
     if form.validate_on_submit():
-        article = Article(url_path=form.url_path.data, user=current_user)
-        db.session.add(article)
-        db.session.commit()
-
-        job = enqueue_for_user(
-            current_user.id,
-            "recap.tasks.classify_url",
-            description="using AI to classify url",
-            kwargs={"url": article.url_path, "user_id": current_user.id},
-        )
-        print(job.id)
-
-        flash("Your article is being classified!")
-        return redirect(url_for("routes.index"))
+        return _save_article(form.url_path.data)
     else:
         return render_template("add_article.html", title="add_article", form=form)
 
@@ -257,10 +249,7 @@ def reclassify(id):
         kwargs={"url": article.url_path, "user_id": current_user.id, "article_id": article.id},
     )
     print("Job is Executing " + job.id + " its status " + job.get_status(refresh=True))
-    job_url = url_for("routes.job_show", id=job.id)
-    flash(
-        f'Article is being reclassified. Job <a href="{job_url}" class="underline font-mono text-sm">{job.id}</a> — will be classified within 20 seconds.'
-    )
+    flash("Article is being reclassified. It will be classified within 20 seconds.")
     # current_app.logger.info("Classification Service returned")
     return redirect(url_for("routes.index"))
 

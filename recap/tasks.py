@@ -12,7 +12,14 @@ from recap.article_text import build_article_text
 from recap.auth.email import send_password_reset_email
 from recap.config import Config
 from recap.jobs import enqueue_for_user, suggestions_key
-from recap.models import URL_ONLY_BLOCKED_PREFIX, URL_ONLY_DOWN_PREFIX, Article, User, url_only_reason
+from recap.models import (
+    URL_ONLY_BLOCKED_PREFIX,
+    URL_ONLY_DOWN_PREFIX,
+    URL_ONLY_FILE_PREFIX,
+    Article,
+    User,
+    url_only_reason,
+)
 
 app = create_app()
 app.app_context().push()
@@ -97,30 +104,32 @@ def classify_url(url, user_id, article_id=None):
         # Stored text (from the extension or an earlier crawl) is classified directly — no crawl.
         stored_content = article.content_text if isinstance(article.content_text, str) else None
         classify_result = AiApiHelper.ClassifyUrl(url, user_id, categories=categories, content=stored_content)
-        site_down = classify_result.get("site_down")
-        site_blocked = classify_result.get("site_blocked")
+        fetch_problem = _fetch_problem(classify_result)
         # Keep the crawled text out of the RQ job result (it can be up to 100k characters).
         fetched_content = classify_result.pop("fetched_content", None)
-        # If the site is unreachable or blocking us and the article is already classified,
-        # keep the existing data rather than overwriting with a URL-only guess — unless the
-        # existing data is itself a URL-only placeholder, which a fresh guess can only improve.
-        if (site_down or site_blocked) and article.classified is not None and not _is_url_only_placeholder(article):
-            if site_blocked:
-                msg = f"The site at {url} is blocking our bot — your existing classification has been kept."
+        # If we couldn't read the page and the article is already classified, keep the existing
+        # data rather than overwriting with a URL-only guess — unless the existing data is itself a
+        # URL-only placeholder, which a fresh guess can only improve.
+        if fetch_problem and article.classified is not None and not _is_url_only_placeholder(article):
+            if fetch_problem == "blocked":
+                reason = f"The site at {url} is blocking our bot"
+            elif fetch_problem == "down":
+                reason = f"The site at {url} appears to be down"
             else:
-                msg = f"The site at {url} appears to be down — your existing classification has been kept."
+                reason = f"The link {url} is a file or too large for Recap to read"
+            msg = f"{reason} — your existing classification has been kept."
             app.logger.warning(
                 "classify_url: %s for already-classified article %s",
-                "bot-blocked" if site_blocked else "site down",
+                fetch_problem,
                 article.id,
             )
             app.redis.setex(f"user_flash:{user_id}", 300, msg)
             return None
         # Content couldn't be fetched: keep the model's URL-based title and summary, but mark
         # the summary so users understand it is a guess from the URL alone.
-        if site_down or site_blocked:
-            _apply_url_only_result(classify_result, url, site_blocked=site_blocked)
-        _record_content_source(article, stored_content, fetched_content, site_down, site_blocked)
+        if fetch_problem:
+            _apply_url_only_result(classify_result, url, fetch_problem)
+        _record_content_source(article, stored_content, fetched_content, fetch_problem)
         # save results to article found
         app.logger.debug("saving results to article")
         app.logger.debug(classify_result["summary"])
@@ -150,14 +159,25 @@ def _is_unknown(value):
 
 def _is_url_only_placeholder(article):
     """True when the article's current classification was made from the URL alone."""
-    return url_only_reason(article.summary) is not None
+    # Older files that gave no text have no marker on their summary, only this content_source.
+    return url_only_reason(article.summary) is not None or article.content_source == "url_only"
 
 
-def _apply_url_only_result(classify_result, url, site_blocked):
+def _fetch_problem(classify_result):
+    """Why the page couldn't be read: "blocked", "down", "too_large" or "not_a_page". None if it could."""
+    if classify_result.get("site_blocked"):
+        return "blocked"
+    if classify_result.get("site_down"):
+        return "down"
+    return classify_result.get("unreadable")
+
+
+def _apply_url_only_result(classify_result, url, fetch_problem):
     """Mark a URL-only classification and make sure it has a readable title."""
     from recap.aiapi_helper import _site_name_from_url, title_from_url
 
-    prefix = URL_ONLY_BLOCKED_PREFIX if site_blocked else URL_ONLY_DOWN_PREFIX
+    prefixes = {"blocked": URL_ONLY_BLOCKED_PREFIX, "down": URL_ONLY_DOWN_PREFIX}
+    prefix = prefixes.get(fetch_problem, URL_ONLY_FILE_PREFIX)
     summary = classify_result.get("summary")
     if _is_unknown(summary):
         summary = "Recap couldn't read this page, so this entry is based on its URL."
@@ -167,13 +187,13 @@ def _apply_url_only_result(classify_result, url, site_blocked):
         slug_title = title_from_url(url)
         if slug_title:
             classify_result["blog_title"] = slug_title.capitalize()
-        elif site_blocked:
+        elif fetch_problem == "blocked":
             classify_result["blog_title"] = f"{_site_name_from_url(url)} Blocked – {url}"[:255]
         else:
             classify_result["blog_title"] = url[:255]
 
 
-def _record_content_source(article, stored_content, fetched_content, site_down, site_blocked):
+def _record_content_source(article, stored_content, fetched_content, fetch_problem):
     """Store crawled text and record where the classified text came from and how the fetch went."""
     if stored_content:
         return  # extension/earlier crawl text was used; nothing new was fetched
@@ -183,7 +203,7 @@ def _record_content_source(article, stored_content, fetched_content, site_down, 
         article.fetch_status = "ok"
     else:
         article.content_source = "url_only"
-        article.fetch_status = "blocked" if site_blocked else "down" if site_down else "empty"
+        article.fetch_status = fetch_problem or "empty"
 
 
 def save_classification_result(classify_result, article):

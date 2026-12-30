@@ -16,10 +16,16 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from recap import Config, db, login_manager
 
-# Summary prefixes marking a classification made from the URL alone (site blocked or down).
+# Summary prefixes marking a classification made from the URL alone (site blocked or down, or a link we can't read).
 # Phase 1 of tech_design/extension-content-capture.md replaces these with a fetch_status column.
 URL_ONLY_BLOCKED_PREFIX = "[URL only – site blocked] "
 URL_ONLY_DOWN_PREFIX = "[URL only – site unreachable] "
+URL_ONLY_FILE_PREFIX = "[URL only – not a readable page] "
+_URL_ONLY_PREFIXES = {
+    URL_ONLY_BLOCKED_PREFIX: "blocked",
+    URL_ONLY_DOWN_PREFIX: "down",
+    URL_ONLY_FILE_PREFIX: "unreadable",
+}
 # Placeholder summaries written by earlier versions of classify_url.
 _LEGACY_URL_ONLY_SUMMARIES = {
     "Bot Blocked – Classifying by URL Only": "blocked",
@@ -28,16 +34,12 @@ _LEGACY_URL_ONLY_SUMMARIES = {
 
 
 def url_only_reason(summary):
-    """Return 'blocked' or 'down' when a summary marks a URL-only classification, else None."""
+    """Return 'blocked', 'down' or 'unreadable' when a summary marks a URL-only classification, else None."""
     if not isinstance(summary, str):
         return None
     if summary in _LEGACY_URL_ONLY_SUMMARIES:
         return _LEGACY_URL_ONLY_SUMMARIES[summary]
-    if summary.startswith(URL_ONLY_BLOCKED_PREFIX):
-        return "blocked"
-    if summary.startswith(URL_ONLY_DOWN_PREFIX):
-        return "down"
-    return None
+    return next((reason for prefix, reason in _URL_ONLY_PREFIXES.items() if summary.startswith(prefix)), None)
 
 
 class User(UserMixin, db.Model):
@@ -165,7 +167,8 @@ class Article(db.Model):
     content_source: so.Mapped[Optional[str]] = so.mapped_column(
         sa.String(20), nullable=True
     )  # crawl/extension/url_only
-    fetch_status: so.Mapped[Optional[str]] = so.mapped_column(sa.String(20), nullable=True)  # ok/blocked/down/empty
+    # ok/blocked/down/empty/too_large/not_a_page
+    fetch_status: so.Mapped[Optional[str]] = so.mapped_column(sa.String(20), nullable=True)
 
     def __repr__(self):
         return "<Article {}>".format(self.url_path)
@@ -211,19 +214,18 @@ class Article(db.Model):
         """SQL filter matching articles classified from their URL alone (see url_only_reason)."""
         return sa.or_(
             Article.summary.in_(list(_LEGACY_URL_ONLY_SUMMARIES)),
-            Article.summary.startswith(URL_ONLY_BLOCKED_PREFIX),
-            Article.summary.startswith(URL_ONLY_DOWN_PREFIX),
+            *(Article.summary.startswith(prefix) for prefix in _URL_ONLY_PREFIXES),
         )
 
     @property
     def url_only_reason(self):
-        """'blocked' / 'down' when this article was classified from its URL alone, else None."""
+        """'blocked' / 'down' / 'unreadable' when this article was classified from its URL alone, else None."""
         return url_only_reason(self.summary)
 
     @property
     def url_guess_summary(self):
         """The model's URL-based guess with the marker prefix removed (None for legacy placeholders)."""
-        for prefix in (URL_ONLY_BLOCKED_PREFIX, URL_ONLY_DOWN_PREFIX):
+        for prefix in _URL_ONLY_PREFIXES:
             if self.summary and self.summary.startswith(prefix):
                 return self.summary[len(prefix) :]
         return None

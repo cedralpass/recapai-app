@@ -258,7 +258,7 @@ recap/              ← Main Flask app (web UI)
                        inject_digest_state context processor (has_unread_digest, latest_digest)
   models.py         ← SQLAlchemy models (User, Article, DigestRun)
                        Article.url_only_reason / url_guess_summary / url_only_clause() detect URL-only classifications
-                       (site blocked or down — see tech_design/extension-content-capture.md)
+                       (site blocked or down, or a file or page too large to read — see tech_design/extension-content-capture.md)
                        Article.content_text / content_source / fetch_status store extracted text (private)
                        Article.upsert_for_user() — one row per URL (tracking params ignored)
                        Article.__table_args__ declares the pgvector HNSW index (keeps autogenerate from dropping it)
@@ -271,6 +271,7 @@ recap/              ← Main Flask app (web UI)
                        GET digest/latest, POST digest/generate, GET digest/job/<id>
   queries.py        ← Queries shared by routes.py and api_v1.py (owned-article select, latest digest,
                        article counts, regenerate state, semantic_search, enqueue_digest)
+  links.py          ← link_problem: the rules for links people save, shared by the web form and api_v1.py
   jobs.py           ← enqueue_for_user (records the job's owner), get_user_job (None unless it's the user's own),
                        job_status_value, suggestions_key. Queue and look up users' jobs only through these
   profile/          ← Profile/settings blueprint (incl. /settings/api-token)
@@ -287,7 +288,8 @@ recap/              ← Main Flask app (web UI)
 
 aiapi/              ← Separate AI API Flask app
   auth.py           ← secret_required: every AI path refuses callers that don't send AI_API_SECRET_KEY
-  safe_fetch.py     ← fetch_public: fetches a user's link, public addresses only (SSRF guard). recap uses it too
+  safe_fetch.py     ← fetch_public: fetches a user's link, public addresses only (SSRF guard), web pages
+                       only, up to 5 MB and 30 s. recap uses it too
   task_processor.py ← build_prompt(), OpenAI call (temp=0.3, max_tokens=4096, timeout=180s)
   agents/           ← LangGraph agents
     synthesis/      ← Weekly digest agent

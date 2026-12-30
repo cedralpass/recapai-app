@@ -126,6 +126,9 @@ def configure_app(app, env="dev"):
     app.config["SECRET_KEY"] = Config.RECAP_SECRET_KEY  # set the key to secure Flask App
     app.config["SQLALCHEMY_DATABASE_URI"] = Config.SQLALCHEMY_DATABASE_URI
 
+    # Largest request body we read. Page HTML from the extension is ~0.5–1.5 MB on Medium.
+    app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+
     if env == "test":
         print("\nSetting up test database...")
         app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///:memory:"
