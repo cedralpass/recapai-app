@@ -11,6 +11,7 @@ import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
+import httpcore
 import httpx
 import pytest
 
@@ -27,9 +28,11 @@ def site():
 
     class Site:
         status, headers, chunks, sent, requests = 200, HTML, (b"<p>hi</p>",), 0, []
+        slow_headers = False
+        addresses = ("127.0.0.1",)
 
         def get(self, path="/"):
-            with patch.object(safe_fetch, "public_addresses", return_value=["127.0.0.1"]):
+            with patch.object(safe_fetch, "public_addresses", return_value=list(self.addresses)):
                 return fetch_public(self.url + path, timeout=5, schemes=("http",))
 
     site = Site()
@@ -38,14 +41,20 @@ def site():
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             site.requests.append(dict(self.headers))
+            if site.slow_headers:
+                self.wfile.write(b"HTTP/1.1 200 OK\r\nX-Slow: ")
+                return self.send_chunks(endless(b"x", delay=0.05))
             self.send_response(302 if self.path == "/redirect" else site.status)
             if self.path == "/redirect":
                 self.send_header("Location", "/")
             for name, value in site.headers.items():
                 self.send_header(name, value)
             self.end_headers()
+            self.send_chunks(site.chunks)
+
+        def send_chunks(self, chunks):
             try:
-                for chunk in site.chunks:
+                for chunk in chunks:
                     self.wfile.write(chunk)
                     site.sent += len(chunk)
             except OSError:
@@ -126,12 +135,32 @@ def test_unusable_encoding_is_an_error(encoding, body, site):
         site.get()
 
 
-def test_slow_drip_is_cut_off(site):
+@pytest.mark.parametrize("slow_headers", [False, True])
+def test_slow_drip_is_cut_off(slow_headers, site):
+    site.slow_headers = slow_headers
     site.chunks = endless(b"x", delay=0.05)  # never idle long enough for the per-read timeout
     started = time.monotonic()
     with patch.object(safe_fetch, "MAX_FETCH_SECONDS", 0.5), pytest.raises(httpx.TimeoutException):
         site.get()
     assert time.monotonic() - started < 3
+
+
+def test_many_dead_addresses_share_one_time_limit(site):
+    site.addresses = [f"93.184.216.{n}" for n in range(50)]
+    waits = []
+
+    def never_connects(_self, _host, _port, timeout=None, **_kwargs):
+        waits.append(timeout)
+        time.sleep(min(timeout, 0.2))
+        raise httpcore.ConnectTimeout("no answer")
+
+    with (
+        patch.object(safe_fetch, "MAX_FETCH_SECONDS", 0.5),
+        patch.object(httpcore.SyncBackend, "connect_tcp", never_connects),
+        pytest.raises(httpx.TimeoutException),
+    ):
+        site.get()
+    assert len(waits) <= 4
 
 
 @pytest.mark.parametrize("content_type", ["video/mp4", "application/pdf", "image/png", "APPLICATION/PDF; x=y"])

@@ -67,12 +67,21 @@ class TestLinkRules:
         )
         assert api.get_json()["status"] == "exists"
 
+    @pytest.mark.parametrize("path", ["/", "/add_article"])
+    def test_both_pages_save_the_link_that_was_checked(self, path, authenticated_client, recap_app, enqueue):
+        for _ in range(2):  # the second save finds the first
+            authenticated_client.post(path, data={"url_path": f"https://example.com/a?q={PAYLOAD}#<script>"})
+        [saved] = saved_links(recap_app)
+        assert saved.startswith("https://example.com/a?q=%3Cimg")
+        assert enqueue.call_args[1]["kwargs"]["url"] == saved
+
     @pytest.mark.parametrize("url", BAD_LINKS)
     def test_bad_link_is_refused_everywhere(self, url, authenticated_client, token, recap_app, enqueue):
         authenticated_client.post("/", data={"url_path": url})
         api = authenticated_client.post(
             "/api/v1/articles", json={"url": url}, headers={"Authorization": f"Bearer {token}"}
         )
+        authenticated_client.post("/add_article", data={"url_path": url})
         assert api.status_code == 400
         assert api.get_json()["error"] == link_problem(url)
         assert saved_links(recap_app) == []
@@ -170,3 +179,19 @@ class TestUnreadableLinks:
             assert db.session.get(Article, article_id).summary == "Real summary"
         html = authenticated_client.get("/").get_data(as_text=True)
         assert "is a file or too large for Recap to read — your existing classification has been kept" in html
+
+    def test_older_unmarked_guess_gets_the_note(self, test_user, recap_app):
+        """Files saved before this check existed: the summary is a guess, but nothing in it says so."""
+        article_id, _sent = self.classify(
+            recap_app,
+            test_user,
+            UnreadablePageError("not_a_page"),
+            title="Old guess",
+            summary="Old guess",
+            content_source="url_only",
+            fetch_status="empty",
+            classified=datetime.now(timezone.utc),
+        )
+        with recap_app.app_context():
+            article = db.session.get(Article, article_id)
+            assert (article.url_only_reason, article.fetch_status) == ("unreadable", "not_a_page")

@@ -159,7 +159,8 @@ def _is_unknown(value):
 
 def _is_url_only_placeholder(article):
     """True when the article's current classification was made from the URL alone."""
-    return url_only_reason(article.summary) is not None
+    # Older files that gave no text have no marker on their summary, only this content_source.
+    return url_only_reason(article.summary) is not None or article.content_source == "url_only"
 
 
 def _fetch_problem(classify_result):
